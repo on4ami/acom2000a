@@ -1,0 +1,20 @@
+{
+  "RT_GROUP_ICON": { "#1": { "0000": "icon.png" } },
+  "RT_MANIFEST": { "#1": { "0409": {
+    "identity": { "name": "Acom2000AControl", "version": "" },
+    "description": "Acom 2000A Control",
+    "minimum-os": "win10",
+    "execution-level": "as invoker",
+    "dpi-awareness": "system",
+    "long-path-aware": false,
+    "use-common-controls-v6": true
+  } } },
+  "RT_VERSION": { "#1": { "0000": {
+    "fixed": { "file_version": "1.0.0.0", "product_version": "1.0.0.0" },
+    "info": { "0409": {
+      "FileDescription": "Acom 2000A Control",
+      "ProductName": "Acom 2000A Control",
+      "OriginalFilename": "Acom2000AControl.exe"
+    } }
+  } } }
+}

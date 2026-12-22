@@ -4,9 +4,13 @@ Control Acom 2000A
 
 Bedieningspaneel voor de ACOM 2000A eindversterker via een COM-poort, in de stijl van ACOM Director. Bedoeld voor Windows 11.
 
+## Installeren
+
+Download `Acom2000AControl-Setup.exe` bij [Releases](https://github.com/on4ami/acom2000a/releases). Werkt op Windows 11 (64-bit), zonder beheerdersrechten. Het programma is niet digitaal ondertekend, dus Windows kan een SmartScreen-waarschuwing tonen.
+
 ## Status
 
-Getest met een nagebootste versterker, nog niet bevestigd met een echte 2000A. De inschakelpuls (DTR/RTS) en de tweede openingsmethode voor de COM-poort zijn nog niet op Windows getest.
+De Claude-versie van het paneel werkt met een echte 2000A. De seriele code in het zelfstandige programma is nieuw en nog niet met een versterker getest. De inschakelpuls (DTR/RTS) is nog niet bevestigd.
 
 ## Functies
 
@@ -19,11 +23,13 @@ Getest met een nagebootste versterker, nog niet bevestigd met een echte 2000A. D
 
 Niet ingebouwd: auto-tune, bediening via het netwerk en de koppeling met Logger32 of DXLog.
 
-## Gebruik
+## Opbouw
 
-`index.html` is een Claude-artifact. De COM-poort is alleen bereikbaar als de pagina via de Claude-desktopapp voor Windows als app geinstalleerd is. In een gewone browser draait alleen een demonstratie.
+- `index.html`: het paneel en het protocol. Werkt ook als Claude-artifact, dan via een PowerShell-script. In een gewone browser draait alleen een demonstratie.
+- `main.go`, `serial_windows.go`, `shim.js`: het Windows-programma (WebView2-venster en COM-poort).
+- `.github/workflows/release.yml`: bouwt, test en publiceert bij een tag `v*`.
 
-De app schrijft een PowerShell-script (`bridge.ps1`) naar `%LOCALAPPDATA%\Acom2000AControl` en gebruikt dat om met de poort te praten.
+Instellingen staan in `%APPDATA%\Acom2000AControl\settings.json`.
 
 Seriele instellingen van de 2000A: 1200 baud, 8 databits, geen pariteit, 1 stopbit.
 

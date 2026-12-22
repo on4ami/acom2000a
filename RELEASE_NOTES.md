@@ -1,0 +1,10 @@
+Bedieningspaneel voor de ACOM 2000A, als zelfstandig Windows-programma (Windows 11, 64-bit).
+
+- **Acom2000AControl-Setup.exe**: installer met snelkoppeling in het startmenu, zonder beheerdersrechten.
+- **Acom2000AControl.exe**: hetzelfde programma zonder installatie.
+
+De bestanden zijn niet digitaal ondertekend. Windows kan daarom een SmartScreen-waarschuwing tonen.
+
+Testversie: het paneel is in gebruik met een echte 2000A, maar de seriele code in dit zelfstandige programma is nieuw en nog niet met een versterker getest. Begin in STANDBY, zonder stuurvermogen.
+
+**Verbind pin 1 en 9 van de RS232-kabel nooit.** Daar staat 48 V op voor de RCU.

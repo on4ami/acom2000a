@@ -1,0 +1,66 @@
+name: Windows-programma
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+      - name: Bouwen
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory dist | Out-Null
+          go run github.com/tc-hib/go-winres@v0.3.3 make --arch amd64
+          go vet .
+          go build -trimpath -ldflags '-H windowsgui -s -w' -o dist/Acom2000AControl.exe .
+          $out = foreach ($m in go list -m -f '{{if not .Main}}{{.Path}}|{{.Dir}}{{end}}' all) {
+            if (-not $m) { continue }
+            $p, $d = $m -split '\|'
+            if (-not $d) { continue }
+            Get-ChildItem $d -Filter 'LICENSE*' | ForEach-Object { "===== $p =====`n"; Get-Content -Raw $_.FullName; "`n" }
+          }
+          $out += "===== Go =====`n"; $out += Get-Content -Raw (Join-Path (go env GOROOT) 'LICENSE')
+          $out | Set-Content dist/THIRD_PARTY_LICENSES.txt -Encoding utf8
+      - name: Installer
+        run: |
+          $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.0.0' }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DVersion=$v" installer.iss
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Installeren en starten
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $s = Start-Process dist/Acom2000AControl-Setup.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($s.ExitCode) { throw "installer: $($s.ExitCode)" }
+          $exe = "$env:LOCALAPPDATA\Programs\Acom2000AControl\Acom2000AControl.exe"
+          $r = "$env:RUNNER_TEMP\report.json"
+          $p = Start-Process $exe "-selftest $r" -Wait -PassThru
+          if ($p.ExitCode) { throw "programma: $($p.ExitCode)" }
+          $t = Get-Content -Raw $r -Encoding utf8
+          $t
+          $j = $t | ConvertFrom-Json
+          # Zonder COM12 moet het echte programma dat via de seriele code melden.
+          if ($j.msg -notmatch '^COM12 bestaat niet' -or $j.lcd -notmatch 'NIET VERBONDEN' -or -not $j.intro) { throw 'onverwachte toestand' }
+      - name: Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $extra = @()
+          if ($env:GITHUB_REF_NAME -like '*-*') { $extra += '--prerelease' }
+          gh release create $env:GITHUB_REF_NAME dist/Acom2000AControl-Setup.exe dist/Acom2000AControl.exe dist/THIRD_PARTY_LICENSES.txt --verify-tag --title "Acom 2000A Control $env:GITHUB_REF_NAME" --notes-file RELEASE_NOTES.md @extra
+          if ($LASTEXITCODE) { exit 1 }
