@@ -55,6 +55,16 @@ jobs:
           $j = $t | ConvertFrom-Json
           # Zonder COM12 moet het echte programma dat via de seriele code melden.
           if ($j.msg -notmatch '^COM12 bestaat niet' -or $j.lcd -notmatch 'NIET VERBONDEN' -or -not $j.intro) { throw 'onverwachte toestand' }
+          # Heeft deze machine een COM-poort, open die dan echt en verstuur de eerste berichten.
+          $port = [System.IO.Ports.SerialPort]::GetPortNames() | Select-Object -First 1
+          if ($port) {
+            [IO.File]::WriteAllText("$env:APPDATA\Acom2000AControl\settings.json", "{`"port`":`"$port`"}")
+            $p = Start-Process $exe "-selftest $r" -Wait -PassThru
+            if ($p.ExitCode) { throw "programma: $($p.ExitCode)" }
+            $t = Get-Content -Raw $r -Encoding utf8
+            $t
+            if (($t | ConvertFrom-Json).msg -notmatch "^Verbonden met $port") { throw "$port niet geopend" }
+          }
       - name: Release
         if: github.ref_type == 'tag'
         env:
