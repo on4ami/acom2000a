@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Acom 2000A Control</title>
+<meta name="claude:search" content="Bedieningspaneel voor de ACOM 2000A eindversterker via een COM-poort in Windows, vergelijkbaar met ACOM Director. Toont LCD, vermogensbalken en meldlampen, kiest antenne, schakelt OPR/STB en aan/uit en meet twee waarden naar keuze. Werkt als geïnstalleerde desktop-app; in de browser draait een demonstratie.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#2c2421;--panel:#51443e;--deep:#3a302c;--ink:#fbf6f0;--soft:#d9cdc3;--line:#75645b;--red:#ff4b45;--green:#35e04e;--amber:#ffc93c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--panel);color:var(--ink);font:500 16px/1.45 'Barlow Semi Condensed','Segoe UI',sans-serif;overflow-x:clip}
+main{max-width:640px;margin:auto;padding:14px 18px 24px}
+h1{font-size:21px;margin:0;font-weight:700}h2{font-size:14px;margin:0 0 7px;font-weight:600}
+button,select{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["full-access","overlay"]}</script>
+</head>
+<body>
+<main>
+<style>
+header{display:flex;align-items:center;gap:12px;margin-bottom:12px}header h1{flex:1}
+.flat{background:var(--deep);border:1px solid var(--line);border-radius:7px;padding:9px 14px;min-height:44px}.flat:hover{background:#2c2421}
+#intro{background:var(--ink);color:#2c2421;border-radius:9px;padding:14px 16px;margin-bottom:14px}#intro p{margin:0 0 10px}#intro .flat{color:var(--ink)}
+.bars{display:grid;grid-template-columns:2fr 1fr;gap:16px}
+@media(max-width:530px){.bars{grid-template-columns:minmax(0,1fr);gap:10px}}
+.bar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px;text-align:center;font-size:13px}
+.bar i{display:block;height:13px;background:#1c4a21;border-radius:1px;margin-bottom:3px}.bar .r i{background:#5e1a18}
+.bar .on i{background:var(--green);box-shadow:0 0 7px #35e04e99}.bar .r.on i{background:var(--red);box-shadow:0 0 7px #ff4b4599}
+</style>
+<header><h1>Acom 2000A Control</h1><button class="flat" id="mini" aria-pressed="false">Klein paneel</button></header>
+<div id="intro" hidden><p id="introtext"></p><button class="flat" id="install" hidden>Installeer als app</button></div>
+<section class="bars">
+<div><h2>Forward power, kW</h2><div class="bar" id="fwd" role="img" aria-label="Uitgangsvermogen"></div></div>
+<div><h2>Reflected power, W</h2><div class="bar" id="ref" role="img" aria-label="Gereflecteerd vermogen"></div></div>
+</section>
+<style>
+.leds{display:flex;flex-wrap:wrap;gap:8px 20px;margin:14px 0 12px;font-size:15px;font-weight:600}
+.leds span{display:flex;align-items:center;gap:7px}
+.leds i{width:15px;height:15px;border-radius:50%;background:#2a1f1b;border:2px solid #17100e}
+.leds .on i{background:var(--c);box-shadow:0 0 10px var(--c)}.leds .blink i{animation:bl 1s steps(2,jump-none) infinite}
+@keyframes bl{from{background:var(--c);box-shadow:0 0 10px var(--c)}to{background:#2a1f1b;box-shadow:none}}
+#lcd{display:block;width:100%;border-radius:5px;background:#c6e83a;box-shadow:inset 0 0 0 1px #0004,0 0 0 5px #1b1412}
+#msg{min-height:48px;margin:14px 0 6px;font-size:16px;color:var(--soft)}#msg.bad{color:#ffd7a0;font-weight:600}
+</style>
+<div class="leds" id="leds"></div>
+<canvas id="lcd" role="img" aria-label="Display"></canvas>
+<div id="msg" role="status">Niet verbonden.</div>
+<style>
+.cap{width:54px;height:54px;border-radius:50%;border:2px solid #0b0706;background:radial-gradient(circle at 50% 25%,#3b3432,#0d0a09 70%);color:#fff;font-weight:600;font-size:14px;line-height:1.05;padding:0;box-shadow:0 2px 4px #0008}
+.cap:active{transform:translateY(1px)}.cap:disabled{background:var(--panel);color:var(--soft);border-color:var(--line);box-shadow:none;cursor:default}
+.cap.sel{border-color:var(--amber);color:var(--amber);box-shadow:0 0 0 2px var(--amber)}
+.cap.pw{background:radial-gradient(circle at 50% 25%,#e2403a,#b3221d 70%)}.cap.arm{outline:4px solid var(--amber)}
+#ants{display:grid;grid-template-columns:repeat(10,54px);justify-content:space-between;gap:10px 4px}
+@media(max-width:620px){#ants{grid-template-columns:repeat(5,54px)}}
+.ctl{display:flex;flex-wrap:wrap;gap:16px 26px;margin-top:18px;align-items:flex-start}.ctl .row{display:flex;gap:9px}
+.ctl .m{flex:1 1 170px}select{width:100%;min-height:44px;font-size:16px;background:#fff;color:#1b1412;color-scheme:light;border:0;border-radius:6px;padding:0 9px}
+.right{margin-left:auto}
+.mini .full,.mini details{display:none}.mini main{max-width:560px}.mini .ctl{margin-top:4px}
+details{border-top:1px solid var(--line);margin-top:20px}details+details{margin-top:0}
+summary{cursor:pointer;padding:12px 0;font-weight:600;min-height:44px}
+.four{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px}
+.set{display:grid;gap:13px;padding-bottom:16px}.set label{display:grid;gap:4px}.set .ck{display:flex;gap:10px;align-items:flex-start}.ck input{width:22px;height:22px;flex:none;accent-color:var(--amber)}
+.set p,.set small{margin:0;color:var(--soft);font-size:15px}
+pre{margin:0 0 12px;background:#1b1412;color:#d6f07a;padding:10px;height:220px;overflow:auto;font:13px/1.5 Consolas,monospace;border-radius:6px}
+</style>
+<section class="full"><h2>Antennes</h2><div id="ants"></div></section>
+<section class="ctl">
+<div class="full"><h2>Verbinding</h2><div class="row"><button class="cap" id="open">OPEN</button><button class="cap" id="close" disabled>CLOSE</button></div></div>
+<div class="full"><h2>Meting</h2><div class="row"><button class="cap" id="mstart">START</button><button class="cap" id="mstop" disabled>STOP</button></div></div>
+<div class="full"><h2>Segment</h2><div class="row"><button class="cap" id="segdn" aria-label="Vorig segment">SEG<br>−</button><button class="cap" id="segup" aria-label="Volgend segment">SEG<br>+</button></div></div>
+<div class="right"><h2>Bediening</h2><div class="row"><button class="cap" id="opr">OPR<br>STB</button><button class="cap pw" id="pwr">ON<br>OFF</button></div></div>
+</section>
+<section class="ctl full">
+<div class="m"><h2><label for="ma">Metric A</label></h2><select id="ma"></select></div>
+<div class="m"><h2><label for="mb">Metric B</label></h2><select id="mb"></select></div>
+</section>
+<details id="setbox"><summary>Instellingen</summary><div class="set">
+<label for="port">COM-poort<select id="port"></select></label>
+<div class="four">
+<label for="baud">Baudrate<select id="baud"></select></label>
+<label for="parity">Pariteit<select id="parity"><option value="N">Geen</option><option value="E">Even</option><option value="O">Oneven</option></select></label>
+<label for="data">Databits<select id="data"><option>8</option><option>7</option></select></label>
+<label for="stop">Stopbits<select id="stop"><option>1</option><option>2</option></select></label>
+</div>
+<p>De 2000A werkt met 1200 baud, geen pariteit, 8 databits en 1 stopbit.</p>
+<label class="ck" for="auto"><input type="checkbox" id="auto"><span>Automatisch verbinden bij het starten</span></label>
+<label class="ck" for="ontop"><input type="checkbox" id="ontop"><span>Venster altijd bovenop</span></label>
+<label class="ck" for="rpon"><input type="checkbox" id="rpon"><span>Ik heb de Remote Power-On adapter (RPON). Alleen dan kan de versterker vanaf de pc ingeschakeld worden, met een puls op DTR en RTS.</span></label>
+<label for="pulse">Duur van de inschakelpuls<select id="pulse"><option value="3">3 seconden</option><option value="5">5 seconden</option><option value="10">10 seconden</option></select></label>
+<p>Kabel zonder RPON: enkel 2 naar 3, 3 naar 2 en 5 naar 5. Verbind pin 1 en 9 nooit: daar staat 48 V op voor de RCU, wat de COM-poort kan beschadigen.</p>
+</div></details>
+<details><summary>Versterkergegevens</summary><p id="info">Nog niet ontvangen.</p></details>
+<details id="logbox"><summary>Communicatielog</summary><pre id="log" tabindex="0"></pre><button class="flat" id="copy">Kopieer log</button></details>
+</main>
+
+<script id="bridge" type="text/plain">param([string]$Port = 'COM12', [int]$Baud = 1200, [string]$Parity = 'N', [int]$Data = 8, [int]$Stop = 1)
+# Seriele brug voor Acom 2000A Control. Stdin: "W <hex>", "P <sec>", "C". Stdout: L/O/R/P/N/D/X-regels.
+$ErrorActionPreference = 'Stop'
+function Say([string]$s) { [Console]::Out.WriteLine($s); [Console]::Out.Flush() }
+function Deepest($e) { while ($e.InnerException) { $e = $e.InnerException }; return $e }
+# Tweede methode: rechtstreeks via Windows, voor drivers die de .NET-methode weigeren.
+$native = @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+public class RawPort {
+  [StructLayout(LayoutKind.Sequential)] struct DCB { public uint Len, Baud, Flags; public ushort Res, XonLim, XoffLim; public byte Bits, Parity, Stop, Xon, Xoff, Err, Eof, Evt; public ushort Res1; }
+  [StructLayout(LayoutKind.Sequential)] struct TMO { public uint RI, RM, RC, WM, WC; }
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern SafeFileHandle CreateFile(string n, uint a, uint s, IntPtr sec, uint c, uint f, IntPtr t);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetCommState(SafeFileHandle h, ref DCB d);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetCommState(SafeFileHandle h, ref DCB d);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetCommTimeouts(SafeFileHandle h, ref TMO t);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool EscapeCommFunction(SafeFileHandle h, uint f);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool ReadFile(SafeFileHandle h, byte[] b, uint n, out uint got, IntPtr o);
+  [DllImport("kernel32.dll", SetLastError = true)] static extern bool WriteFile(SafeFileHandle h, byte[] b, uint n, out uint got, IntPtr o);
+  SafeFileHandle h;
+  public string Note = "";
+  static Exception Fail(string step) { int c = Marshal.GetLastWin32Error(); return new Exception("[" + step + ", code " + c + "] " + new Win32Exception(c).Message); }
+  public RawPort(string port, int baud, int parity, int bits, int stop) {
+    h = CreateFile(@"\\.\" + port, 0xC0000000, 0, IntPtr.Zero, 3, 0, IntPtr.Zero);
+    if (h.IsInvalid) throw Fail("openen");
+    try {
+      DCB d = new DCB(); d.Len = 28;
+      if (!GetCommState(h, ref d)) { d = new DCB(); d.Len = 28; d.XonLim = 2048; d.XoffLim = 512; d.Xon = 17; d.Xoff = 19; }
+      uint old = d.Flags;
+      d.Baud = (uint)baud; d.Bits = (byte)bits; d.Parity = (byte)parity; d.Stop = (byte)(stop == 2 ? 2 : 0);
+      d.Flags = 1u | (parity != 0 ? 2u : 0u);
+      if (!SetCommState(h, ref d)) {
+        int c = Marshal.GetLastWin32Error();
+        d.Flags = (old & 0x3030u) | 1u | (parity != 0 ? 2u : 0u);
+        if (!SetCommState(h, ref d)) Note = "De driver weigert de poortinstellingen (code " + c + ").";
+      }
+      TMO t = new TMO(); t.RI = 0xFFFFFFFF; t.WC = 2000;
+      if (!SetCommTimeouts(h, ref t)) throw Fail("time-outs instellen");
+      Lines(false);
+    } catch { h.Close(); throw; }
+  }
+  public bool Lines(bool on) { bool a = EscapeCommFunction(h, on ? 5u : 6u); bool b = EscapeCommFunction(h, on ? 3u : 4u); return a && b; }
+  public int Read(byte[] b) { uint n; if (!ReadFile(h, b, (uint)b.Length, out n, IntPtr.Zero)) throw Fail("lezen"); return (int)n; }
+  public void Write(byte[] b) { uint n; if (!WriteFile(h, b, (uint)b.Length, out n, IntPtr.Zero)) throw Fail("schrijven"); if (n != b.Length) throw new Exception("[schrijven] time-out"); }
+  public void Close() { if (!h.IsClosed) { Lines(false); h.Close(); } }
+}
+'@
+$sp = $null
+$raw = $null
+function SetLines([bool]$on) {
+  if ($null -ne $raw) { if (-not $raw.Lines($on)) { Say 'N DTR/RTS wordt door deze poort niet ondersteund.' } }
+  else { $sp.DtrEnable = $on; $sp.RtsEnable = $on }
+}
+try {
+  Say ('L ' + ((@([System.IO.Ports.SerialPort]::GetPortNames()) | Sort-Object -Unique) -join ','))
+  if ($Port -eq 'LIST') { exit 0 }
+  $pn = @{ N = 0; O = 1; E = 2 }[$Parity]
+  try {
+    $sb = [System.IO.Ports.StopBits]::One
+    if ($Stop -eq 2) { $sb = [System.IO.Ports.StopBits]::Two }
+    $sp = New-Object System.IO.Ports.SerialPort($Port, $Baud, ([System.IO.Ports.Parity]$pn), $Data, $sb)
+    $sp.Handshake = [System.IO.Ports.Handshake]::None
+    $sp.DtrEnable = $false
+    $sp.RtsEnable = $false
+    $sp.WriteTimeout = 2000
+    $sp.Open()
+  }
+  catch {
+    $first = Deepest $_.Exception
+    try { $sp.Dispose() } catch { }
+    $sp = $null
+    if ($first -is [UnauthorizedAccessException] -or $first -is [System.IO.FileNotFoundException]) { throw $first }
+    Say ('N Methode 1 mislukt: ' + $first.Message)
+    Start-Sleep -Milliseconds 400
+    Add-Type -TypeDefinition $native
+    $raw = New-Object RawPort($Port, $Baud, $pn, $Data, $Stop)
+    Say 'N Geopend met methode 2.'
+    if ($raw.Note) { Say ('N ' + $raw.Note) }
+  }
+  Say ('O ' + $Port)
+  $in = New-Object System.IO.StreamReader([Console]::OpenStandardInput())
+  $task = $in.ReadLineAsync()
+  $pulseEnd = $null
+  $buf = New-Object byte[] 512
+  while ($true) {
+    if ($null -ne $raw) { $n = $raw.Read($buf) }
+    else {
+      $n = $sp.BytesToRead
+      if ($n -gt 0) { $n = $sp.Read($buf, 0, [Math]::Min($n, 512)) }
+    }
+    if ($n -gt 0) { Say ('R ' + [BitConverter]::ToString($buf, 0, $n).Replace('-', '')) }
+    if ($task.IsCompleted) {
+      $line = $task.Result
+      if ($null -eq $line) { break }
+      $task = $in.ReadLineAsync()
+      $line = $line.Trim()
+      if ($line -eq 'C') { break }
+      if ($line.StartsWith('W ')) {
+        $hex = $line.Substring(2)
+        for ($i = 0; $i -lt $hex.Length; $i += 2) {
+          $b = [byte[]]@([Convert]::ToByte($hex.Substring($i, 2), 16))
+          if ($null -ne $raw) { $raw.Write($b) } else { $sp.Write($b, 0, 1) }
+          Start-Sleep -Milliseconds 15
+        }
+      }
+      elseif ($line.StartsWith('P ')) {
+        SetLines $true
+        $pulseEnd = [DateTime]::UtcNow.AddSeconds([Math]::Min([int]$line.Substring(2), 10))
+        Say 'P 1'
+      }
+    }
+    if ($null -ne $pulseEnd -and [DateTime]::UtcNow -ge $pulseEnd) {
+      SetLines $false
+      $pulseEnd = $null
+      Say 'P 0'
+    }
+    Start-Sleep -Milliseconds 15
+  }
+}
+catch {
+  $e = Deepest $_.Exception
+  # Welk apparaat en welke driver horen bij deze poort?
+  try {
+    $k = Get-Item 'HKLM:\HARDWARE\DEVICEMAP\SERIALCOMM'
+    foreach ($v in $k.GetValueNames()) { if ($k.GetValue($v) -eq $Port) { Say ('D driver ' + $v) } }
+    foreach ($d in @(Get-CimInstance Win32_PnPEntity -Filter "Name LIKE '%($Port)%'")) { Say ('D ' + $d.Name + ', status ' + $d.Status + ', code ' + $d.ConfigManagerErrorCode) }
+  } catch { }
+  Say ('X ' + $e.GetType().Name + ' ' + ($e.Message -replace '[\r\n]+', ' '))
+}
+finally {
+  if ($null -ne $sp) { try { if ($sp.IsOpen) { SetLines $false; $sp.Close() } } catch { } }
+  if ($null -ne $raw) { try { $raw.Close() } catch { } }
+}
+exit 0
+</script>
+
+<script id="engine">
+// Protocol: ACOM2000A Local Network Control, 1200 8N1. Frame: [naar][van][commando][data...][NUL].
+const METRICS={
+ b:['Bias Voltage','BIAS',1,x=>x/2,'V',1],e:['DC Input Power','DC-INPUT',2,(x,y)=>x*y*.16/1000,'kW',2],
+ f:['Drive Power','DRIVE',1,x=>x*x/512,'W',1],h:['Frequency','FREQ',2,(x,y)=>(x*256+y)*2,'kHz',0],
+ i:['Forward Power','FORWARD',1,x=>x*x/16,'W',0],t:['Reflected Power','REFLECTED',1,x=>x*x/100,'W',0],
+ z:['SWR','SWR',2,(x,y)=>2.5*x>y?(2.5*x+y)/(2.5*x-y):NaN,'',2],k:['Power Gain','GAIN',2,(x,y)=>x&&y?10*Math.log10(x*x/(y*y)*32):NaN,'dB',1],
+ l:['High Voltage','HV',1,x=>x*16,'V',0],p:['Plate Current','IP',1,x=>x*10,'mA',0],s:['Plate RF Voltage','UP-RF',1,x=>x*12,'V',0],
+ o:['Control Grid Current','IG1',1,x=>x/10,'mA',1],q:['Screen Current','IG2',1,x=>x,'mA',0],w:['Screen Voltage','UG2',1,x=>x*2,'V',0],
+ j:['Filament Voltage','UF',1,x=>x/16,'V',1],m:['IF Front Tube','IF-FRONT',1,x=>x/16,'A',1],n:['IF Rear Tube','IF-REAR',1,x=>x/16,'A',1],
+ r:['Mains Voltage','MAINS',1,x=>x*10/8,'V',0],x:['Temp Front Tube','T-FRONT',1,x=>(x-136)*2,'°C',0],y:['Temp Rear Tube','T-REAR',1,x=>(x-136)*2,'°C',0]};
+const enc=n=>String.fromCharCode(48+(n>>4&15),48+(n&15));
+const show=(c,v)=>v==null||!isFinite(v)?'----':v.toFixed(METRICS[c][5])+METRICS[c][4];
+class Amp{
+ constructor(send,change,log=()=>{},now=()=>Date.now()){
+  Object.assign(this,{send,change,log,now,buf:[],q:[],wait:null,addr:0x41,t0:now(),lastRx:0,power:'?',mode:'?',fwd:0,ref:0,u:0,temp:null,
+   seg:null,ant:null,usr:null,band:null,range:null,antUsr:null,warn:0,fault:null,vals:{},meas:null,lastMeas:0,lastAsk:0,stopAt:-1e9,busyUntil:0,offAsked:false,expect:null,note:'',info:null})}
+ // --- ontvangen
+ rx(bytes){for(const b of bytes){
+   if(b>=0x80&&b<=0xaf){this.lastRx=this.now();if(b<=0x90){this.fwd=b-0x80;this.alive()}else if(b>=0xa0&&b<=0xa8){this.ref=b-0xa0;this.alive()}continue}
+   if(b===0xff){this.buf=[b];continue}
+   if(b===0||b===13){if(this.buf.length>2)this.frame(this.buf);this.buf=[];continue}
+   if(this.buf.length>250)this.buf=[];
+   this.buf.push(b)}
+  this.change()}
+ alive(){if(this.power==='?')this.power='on'}
+ byte(s,i){const a=s.charCodeAt(i)-48,b=s.charCodeAt(i+1)-48;return a>=0&&a<16&&b>=0&&b<16?a*16+b:null}
+ frame(f){
+  const from=f[1],s=String.fromCharCode(...f.slice(2));
+  this.log('RX',f);
+  if(from<0x40||from>0x5f)return;
+  if(from>=0x50){if(s[0]==='E')this.setFault(s);return}
+  this.addr=from;this.lastRx=this.now();
+  if(this.wait&&s.startsWith(this.wait.until))this.wait=null;
+  const c=s[0],x=this.byte(s,1);
+  if(METRICS[c]){
+   for(let i=0;i<s.length&&METRICS[s[i]];){const n=METRICS[s[i]][2],a=this.byte(s,i+1),b=n>1?this.byte(s,i+3):0;
+    if(a==null||b==null)break;this.vals[s[i]]=METRICS[s[i]][3](a,b);i+=1+2*n}
+   this.lastMeas=this.now();this.busyUntil=0;this.alive();return}
+  switch(c){
+   case'1':this.power='on';this.offAsked=false;this.note='Versterker ingeschakeld.';break;
+   case'2':if(!this.offAsked){this.power='on';this.note='Hoogspanning ingeschakeld.'}break;
+   case'3':this.off('cool');this.note='Uitgeschakeld, buizen worden nog gekoeld.';break;
+   case'4':this.off('off');this.note='Versterker is uit.';break;
+   case'O':case'S':this.power='on';this.offAsked=false;this.mode=c==='O'?'opr':'stb';this.fault=null;if(this.expect==='O'||this.expect==='S'){this.expect=null;this.note=''}break;
+   case'U':if(x==null)break;this.u=x;if(x&0x35)this.alive();if(this.power==='on')this.mode=x&1?'opr':'stb';break;
+   case'I':{const n=s.charCodeAt(1)-48;if(n>=0&&n<16){this.temp=n;this.alive()}break}
+   case'V':this.warn=s.charCodeAt(1)-48||0;if(!this.warn)this.fault=null;break;
+   case'E':this.setFault(s);break;
+   case'M':if(s==='MM'&&this.meas&&this.now()-this.stopAt>2000){this.busyUntil=this.now()+10000;this.vals={}}break;
+   case'W':if(s[1]==='1'&&s.length>=6){const seg=this.byte(s,2),a=s.charCodeAt(4)-48;if(seg==null||a<0||a>9)break;
+     if(seg!==this.seg){this.seg=seg;this.range=null;this.antUsr=null}
+     if(!this.antUsr)this.ask('G1'+enc(seg),'G1',1800);
+     this.ant=a;this.usr=s[5]==='1';this.band=s.charCodeAt(6)-48||null;if(this.antUsr)this.antUsr[a]=this.usr;
+     if(this.expect==='W'){this.expect=null;this.note=''}}break;
+   case'G':if(s[1]==='1')this.segment(s);break;
+   case'R':if(s.length>=20)this.info={cover:s[1],sn:s.slice(2,8),front:s.slice(8,14),rear:s.slice(14,20),fw:s.slice(20)};break}}
+ off(p){this.power=p;this.offAsked=false;this.mode='?';this.fwd=this.ref=0;this.u=0;this.vals={}}
+ setFault(s){const a=this.byte(s,1);if(a!=null)this.fault={code:s.slice(1,3),par:s.slice(3,5)}}
+ segment(s){
+  const seg=this.byte(s,2);if(seg!==this.seg)return;
+  const d=[];for(let i=4;i+1<s.length;i+=2)d.push(this.byte(s,i));
+  if(d.length<51)return;
+  const num=o=>d.slice(o,o+5).reduce((v,n)=>n>=0&&n<=9&&n!=null?v*10+n:NaN,0),a=num(0),b=num(5);
+  this.range=a>=1500&&b<=30100&&b>a&&b-a<=1000?[a,b]:false;
+  this.antUsr=Array.from({length:10},(_,i)=>d[14+4*i]===1)}
+ // --- zenden: een bericht tegelijk, wachten op antwoord of time-out
+ put(msg,until,ms,first,to){const it={msg,until,ms,to};if(first)this.q.unshift(it);else this.q.push(it);this.tick()}
+ ask(msg,until,ms){if(!this.q.some(i=>i.msg===msg)&&this.wait?.msg!==msg)this.put(msg,until,ms)}
+ tick(){
+  const n=this.now();
+  if(this.wait&&n>this.wait.end)this.wait=null;
+  if(this.expect&&n>this.expEnd){this.expect=null;this.note='Geen bevestiging van de versterker ontvangen.';this.change()}
+  if(this.meas&&n>this.busyUntil&&n-this.lastMeas>900&&n-this.lastAsk>1200&&!this.wait&&!this.q.length&&this.power!=='off'&&this.power!=='cool'){
+   this.lastAsk=n;this.q.push({msg:'M'+this.meas,until:this.meas[0],ms:700})}
+  if(this.wait||!this.q.length)return;
+  const it=this.q.shift(),f=[it.to||this.addr,0x71,...[...it.msg].map(c=>c.charCodeAt(0)),0];
+  this.wait={msg:it.msg,until:it.until,end:n+it.ms};this.log('TX',f);this.send(f)}
+ hello(){this.put('L','L',900,false,0xff);this.put('W7','W1',1500);this.put('R','R',1500)}
+ // --- opdrachten
+ get rf(){return this.fwd>0||!!(this.u&2)}
+ confirm(e,ms=5000){this.expect=e;this.expEnd=this.now()+ms}
+ oper(on){this.confirm(on?'O':'S');this.put(on?'O':'S',on?'O':'S',1200,true)}
+ powerOff(){this.offAsked=true;this.note='Uitschakelen…';this.put('0','2',1200,true)}
+ antenna(a){this.confirm('W',8000);this.put('W3'+a,'W1',3000,true)}
+ toSegment(n){this.confirm('W',8000);this.q.unshift({msg:'W2'+enc(n),until:'W1',ms:3000},{msg:'F',until:'F',ms:250});this.tick()}
+ measure(a,b){this.meas=a+b;this.vals={};this.lastMeas=0;this.lastAsk=0;this.tick()}
+ stop(){if(!this.meas)return;this.meas=null;this.vals={};this.stopAt=this.now();this.put('MM','MM',300,true)}
+}
+// Nagebootste versterker, gebruikt voor de demonstratie en de tests.
+class Sim{
+ constructor(out){Object.assign(this,{out,on:true,opr:false,seg:20,ant:1,m:null,t:0});this.id=setInterval(()=>this.step(),250)}
+ end(){clearInterval(this.id)}
+ f(s,to=0x71){this.out([to,0x41,...[...s].map(c=>c.charCodeAt(0)),0])}
+ w1(){this.f('W1'+enc(this.seg)+this.ant+(this.ant<4?1:0)+'2')}
+ rng(){return [3500+(this.seg-20)*25,3525+(this.seg-20)*25]}
+ leds(){this.f('U'+enc((this.on?0x20:0)|(this.tx?6:0)|(this.opr?1:0)),0xff)}
+ step(){this.t++;if(!this.on)return;
+  const tx=this.opr&&this.t%40>18;if(tx!==this.tx){this.tx=tx;this.leds();if(!tx)this.out([0x80,0xa0])}
+  this.p=tx?1050+Math.round(330*Math.sin(this.t*1.7)):0;
+  if(tx)this.out([0x80+Math.min(16,3+Math.floor(this.p/200)+2),0xa1]);
+  if(this.t%16===0)this.f('I'+(tx?'4':'3'),0xff);
+  if(this.t%30===0)this.f('L',0xff);
+  if(this.m&&this.t%3===0)for(const c of this.m){const p=this.p,v={i:enc(Math.sqrt(p*16)|0),t:enc(Math.sqrt(p*3)|0),e:enc(tx?150:0)+enc(tx?90:0),l:enc(tx?152:168),p:enc(tx?90:4),
+    z:tx?enc(100)+enc(26):enc(0)+enc(0),k:tx?enc(110)+enc(40):enc(0)+enc(0),f:enc(tx?140:0),h:enc(7)+enc(0),r:enc(187+this.t%2),m:enc(62),n:enc(63),j:enc(101),x:enc(152),y:enc(153),b:enc(110),w:enc(180),s:enc(tx?150:0)}[c]??enc(3);this.f(c+v)}}
+ rx(f){const s=String.fromCharCode(...f.slice(2,-1));
+  if(s==='L')this.f('L',0xff);
+  else if(s==='W7')this.w1();
+  else if(s==='R')this.f('R0'+'000000'+'000000'+'0000001');
+  else if(s==='O'||s==='S'){if(this.on){this.opr=s==='O';this.f(s,0xff);this.leds()}}
+  else if(s.startsWith('W3')){this.ant=+s[2];this.w1()}
+  else if(s.startsWith('W2')){this.seg=(s.charCodeAt(2)-48)*16+s.charCodeAt(3)-48;this.w1()}
+  else if(s.startsWith('G1')){const d=[];for(const n of this.rng())d.push(...String(n).padStart(5,'0').split('').map(Number));d.push(0);
+   for(let a=0;a<10;a++)d.push(2,50,60,a<4?1:0);d.push(this.ant,0,0,0);this.f('G1'+enc(this.seg)+d.map(enc).join(''))}
+  else if(s==='MM')this.m=null;else if(s[0]==='M')this.m=s.slice(1);
+  else if(s==='0'){this.on=this.opr=this.tx=false;this.f('2',0xff);setTimeout(()=>this.f('3',0xff),600);setTimeout(()=>{if(!this.on)this.f('4',0xff)},4000)}}
+ pulse(){this.on=true;this.f('1',0xff);this.f('2',0xff);this.f('S',0xff);this.leds()}
+}
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const def={port:'COM12',baud:'1200',parity:'N',data:'8',stop:'1',auto:true,ontop:false,rpon:false,pulse:'10',ma:'i',mb:'r',mini:false,meas:true};
+let cfg={...def};try{cfg={...def,...JSON.parse(localStorage.getItem('acom2000a')||'{}')}}catch{}
+const save=()=>{try{localStorage.setItem('acom2000a',JSON.stringify(cfg))}catch{}};
+// --- opbouw
+const FW=['0.03','0.1','0.2','0.3','0.4','0.5','0.6','0.8','1.0','1.2','1.4','1.6','1.8','2.0','2.2','2.4'],RF=[20,30,50,100,150,200,300,450];
+$('fwd').innerHTML=FW.map((v,i)=>`<span class="${i>10?'r':''}"><i></i>${v.replace(/^0(?=\.)/,'')}</span>`).join('');
+$('ref').innerHTML=RF.map((v,i)=>`<span class="${i>6?'r':''}"><i></i>${v}</span>`).join('');
+const LED=[['prot','PROT','#ff4b45'],['htr','HEATER','#ffc93c'],['ip','PLATE','#ffc93c'],['drv','DRIVE','#ffc93c'],['opr','OPR','#35e04e'],['stb','STB','#ffc93c'],['pow','POWER','#ff4b45']];
+$('leds').innerHTML=LED.map(([i,n,c])=>`<span id="l-${i}" style="--c:${c}"><i></i>${n}</span>`).join('');
+$('ants').innerHTML=Array.from({length:10},(_,i)=>`<button class="cap" data-a="${i}">ANT<br>${i}</button>`).join('');
+for(const s of ['ma','mb'])$(s).innerHTML=Object.entries(METRICS).map(([c,m])=>`<option value="${c}">${m[0]}</option>`).join('');
+let found=[];
+const ports=()=>{const all=[...new Set([...Array.from({length:32},(_,i)=>'COM'+(i+1)),...found,cfg.port])];$('port').innerHTML=all.map(p=>`<option value="${esc(p)}">${esc(p)}${found.includes(p)?' (gevonden)':''}</option>`).join('');$('port').value=cfg.port};
+ports();
+$('baud').innerHTML=[300,600,1200,2400,4800,9600,19200,38400,57600,115200].map(b=>`<option>${b}</option>`).join('');
+for(const k of ['port','baud','parity','data','stop','pulse','ma','mb'])$(k).value=cfg[k];
+for(const k of ['auto','ontop','rpon'])$(k).checked=cfg[k];
+// --- LCD, 5x7 puntmatrix
+const HEX='000000000000005F0000000700070014' +'7F147F14242A7F2A12231308646236495620500008070300001C2241000041221C002A1C7F1C2A08083E080800807030000808080808000060600020100804023E5149453E00427F400072494949462141494D331814127F1027454545393C4A49493141211109073649494936464949291E000014000000403400000008142241141414141400412214080201590906' +'3E415D594E7C1211127C7F494949363E414141227F4141413E7F494949417F090909013E414151737F0808087F00417F41002040413F017F081422417F404040407F021C027F7F0408107F3E4141413E7F090909063E4151215E7F0919294626494949320301' +'7F01033F4040403F1F2040201F3F4038403F63140814630304780403615949' +'4D43007F4141410204081020004141417F04020102044040404040';
+const glyph=c=>{const x={'°':[0,6,9,9,6],'\x01':[127,127,127,127,127],m:[124,4,120,4,120],k:[127,16,40,68,0]}[c];if(x)return x;const i=c.toUpperCase().charCodeAt(0)-32;return i<0||i>63?[0,0,0,0,0]:[0,2,4,6,8].map(o=>parseInt(HEX.substr(i*10+o,2),16))};
+let lcdKey='';
+const lcd=lines=>{const cv=$('lcd'),w=cv.clientWidth,dpr=devicePixelRatio||1,key=lines.join('|')+w+dpr;if(!w||key===lcdKey)return;lcdKey=key;
+ const cols=20*6+7,rows=4*9+5,d=Math.max(2,Math.floor(w*dpr/cols));cv.width=cols*d;cv.height=rows*d;const g=cv.getContext('2d');g.fillStyle='#c6e83a';g.fillRect(0,0,cv.width,cv.height);
+ const s=d-Math.max(1,Math.round(d*.16));
+ lines.forEach((t,r)=>[...t.padEnd(20).slice(0,20)].forEach((ch,c)=>glyph(ch).forEach((bits,x)=>{for(let y=0;y<8;y++){g.fillStyle=bits>>y&1?'#16240a':'#b9da33';g.fillRect((4+c*6+x)*d,(3+r*9+y)*d,s,s)}})));
+ cv.setAttribute('aria-label',lines.join('; ').replace(/\x01/g,''))};
+new ResizeObserver(()=>render()).observe($('lcd'));
+// --- toestand
+let amp=null,sim=null,proc=null,desktop=null,open=false,demo=false,status='Niet verbonden.',bad=false,armed=null,pulsing=false,want=false,retry=0,dirty=false,logs=[];
+const WARN=['','Stop met zenden (stop drive power).','Stuurvermogen te hoog.','Gebruikersinstellingen verloren gegaan.','Batterijwaarschuwing.'];
+const log=(dir,f)=>{const t=new Date().toLocaleTimeString('nl-BE'),a=f.map(b=>b>31&&b<127?String.fromCharCode(b):'<'+b.toString(16).padStart(2,'0')+'>').join('');logs.push(`${t} ${dir} ${a}`);if(logs.length>400)logs.splice(0,100);if($('logbox').open)drawLog()};
+const drawLog=()=>{const p=$('log'),end=p.scrollHeight-p.scrollTop-p.clientHeight<30;p.textContent=logs.join('\n');if(end)p.scrollTop=1e9};
+const say=(t,b=false)=>{status=t;bad=b;render()};
+const led=(i,on,blink)=>{$('l-'+i).className=blink?'blink':on?'on':''};
+function render(){
+ const a=amp||{power:'?',mode:'?',fwd:0,ref:0,u:0,vals:{}},on=a.power==='on';
+ [...$('fwd').children].forEach((e,i)=>e.classList.toggle('on',i<a.fwd));[...$('ref').children].forEach((e,i)=>e.classList.toggle('on',i<a.ref));
+ const pr=a.u>>6&3,h=a.u>>4&3;led('prot',pr,pr===1||pr===2);led('htr',h>1,h===1);led('ip',a.u&4);led('drv',a.u&2);led('opr',on&&a.mode==='opr');led('stb',on&&a.mode==='stb');led('pow',on,a.power==='cool');
+ const st=!open?'-----':a.power==='off'?'OFF':a.power==='cool'?'COOL':a.mode==='opr'?'OPER':a.mode==='stb'?'STBY':'-----';
+ const mhz=k=>(k/1000).toFixed(3).padStart(6,'0');
+ const l1='°C'+'\x01'.repeat(Math.min(12,a.temp||0)).padEnd(12,'_')+st.padStart(6);
+ const l2=!open?'   NIET VERBONDEN':a.seg==null?'':((a.range?mhz(a.range[0])+'-'+mhz(a.range[1]):'SEGMENT '+a.seg).padEnd(14)+'A'+a.ant+' '+(a.usr?'USR':'DEF'));
+ let l3='',l4='';
+ if(a.fault){l3='FOUT E'+a.fault.code;l4='PARAMETER '+(a.fault.par||'--')}
+ else if(open&&a.meas){if(a.busyUntil>Date.now()){l3='RCU STAAT IN MEASURE'}else{l3=(' '+METRICS[cfg.ma][1]).padEnd(11)+METRICS[cfg.mb][1];l4=(' '+show(cfg.ma,a.vals[cfg.ma])).padEnd(11)+show(cfg.mb,a.vals[cfg.mb])}}
+ lcd([l1,l2,l3,l4]);
+ let m=status,b=bad;
+ if(open&&!bad){
+  if(a.fault){m=`De versterker meldt fout E${a.fault.code}. Kijk op de RCU onder HELP voor de betekenis.`;b=true}
+  else if(a.warn){m=WARN[a.warn]||'Waarschuwing '+a.warn;b=true}
+  else if(armed)m=armed.text;
+  else if(pulsing)m='Inschakelpuls wordt gegeven…';
+  else if(!a.lastRx&&Date.now()-a.t0>7000){m='De poort is open, maar de versterker antwoordt niet. Controleer de netspanning, de kabel (2 naar 3, 3 naar 2, 5 naar 5) en de gekozen COM-poort.';b=true}
+  else if(a.busyUntil>Date.now())m='De RCU staat zelf in MEASURE. Verlaat dat menu op de RCU, dan kan de pc weer meten.';
+  else if(a.note)m=a.note}
+ if(demo&&!b)m='Demonstratie met een nagebootste versterker. '+(armed?armed.text:a.note||'');
+ if($('msg').textContent!==m)$('msg').textContent=m;$('msg').className=b||armed?'bad':'';
+ for(const e of $('ants').children){const i=+e.dataset.a;e.disabled=!open;e.classList.toggle('sel',open&&a.ant===i);e.title=a.antUsr?(a.antUsr[i]?'Eigen afstemming (USR)':'Standaardafstemming (DEF)'):''}
+ $('open').disabled=open||want||demo;$('close').disabled=!open&&!want||demo;$('mstart').disabled=!open||!!a.meas;$('mstop').disabled=!open||!a.meas;
+ $('segdn').disabled=!open||!a.seg;$('segup').disabled=!open||a.seg==null||a.seg>=250;
+ $('opr').disabled=!open||a.power==='off'||a.power==='cool';$('pwr').disabled=!open||pulsing;
+ $('opr').classList.toggle('arm',armed?.id==='opr');$('pwr').classList.toggle('arm',armed?.id==='pwr');
+ const f=a.info;$('info').textContent=f?`Serienummer ${f.sn}, buis voor ${f.front}, buis achter ${f.rear}, firmware ${f.fw||'onbekend'}, dekking: ${{0:'amateurbanden',3:'onbeperkt'}[f.cover]||'24/28 MHz uitgeschakeld'}.`:'Nog niet ontvangen.'}
+const change=()=>{if(!dirty){dirty=true;requestAnimationFrame(()=>{dirty=false;render()})}};
+// tweede druk nodig binnen 4 s
+const arm=(id,text,go)=>{if(armed?.id===id){clearTimeout(armed.t);armed=null;go()}else{clearTimeout(armed?.t);armed={id,text,t:setTimeout(()=>{armed=null;render()},4000)}}render()};
+const started=send=>{amp=new Amp(send,change,log);open=true;amp.hello();if(cfg.meas)amp.meas=cfg.ma+cfg.mb;render()};
+const lost=()=>{open=false;proc=null;pulsing=false;amp=null};
+// --- seriele brug
+const toHex=f=>f.map(b=>b.toString(16).padStart(2,'0')).join('');
+const why=(t,dev=[])=>/code 31\b|not functioning/.test(t)?`De driver van ${cfg.port} weigert de poort te openen. Trek de USB-kabel uit, wacht 10 seconden, steek hem terug in en druk op OPEN. ${dev.length?'Apparaat: '+dev.join('; ')+'.':'Windows geeft geen apparaat op voor deze poort.'} Melding: ${t.replace(/^\S+ /,'')}`:/code 5\]/.test(t)?`${cfg.port} is in gebruik door een ander programma. Sluit dat en probeer opnieuw.`:/^UnauthorizedAccess/.test(t)?`${cfg.port} is in gebruik door een ander programma. Sluit dat (bijvoorbeeld ACOM Director of je logprogramma) en probeer opnieuw.`:/^(IO|FileNotFound|Argument)/.test(t)&&!found.includes(cfg.port)?`${cfg.port} bestaat niet op deze pc. Gevonden poorten: ${found.join(', ')||'geen'}.`:`Fout op ${cfg.port}: ${t.replace(/^\S+ /,'')}`;
+async function connect(port=cfg.port){
+ if(proc)return;
+ const list=port==='LIST';let was=false,err='',dev=[];
+ if(!list){want=true;say(`Verbinden met ${port}…`)}
+ try{
+  if(await desktop.os.platform()!=='win32')throw Error('Deze app werkt enkel op Windows.');
+  const dir=(await desktop.os.homedir())+'\\AppData\\Local\\Acom2000AControl',file=dir+'\\bridge.ps1';
+  await desktop.fs.mkdir(dir,{recursive:true});await desktop.fs.writeFile(file,$('bridge').textContent.replace(/\r?\n/g,'\r\n'),'utf8');
+  if(!list&&!want)return;
+  const p=desktop.childProcess.spawn('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',file,'-Port',port,'-Baud',cfg.baud,'-Parity',cfg.parity,'-Data',cfg.data,'-Stop',cfg.stop]);
+  if(!list)proc=p;let buf='';
+  p.stdout.on('data',c=>{buf+=c;const ls=buf.split(/\r?\n/);buf=ls.pop();for(const l0 of ls){const l=l0.replace(/^\ufeff/,''),v=l.slice(2);
+   if(l[0]==='L'){found=v.split(',').filter(Boolean).sort((a,b)=>a.localeCompare(b,'nl',{numeric:true}));ports()}
+   if(list||proc!==p)continue;
+   if(l[0]==='O'){was=true;status='Verbonden met '+port+'.';bad=false;started(f=>p.stdin.write('W '+toHex(f)+'\n').catch(()=>{}))}
+   else if(l[0]==='R'&&amp)amp.rx(v.match(/../g).map(h=>parseInt(h,16)));
+   else if(l[0]==='P'){pulsing=v==='1';render()}
+   else if(l[0]==='N'){logs.push('Poort: '+v);if($('logbox').open)drawLog()}
+   else if(l[0]==='D'){dev.push(v);logs.push('Apparaat: '+v)}
+   else if(l[0]==='X'){err=v;logs.push('Fout: '+v);if($('logbox').open)drawLog()}}});
+  p.stderr.on('data',c=>{logs.push('PowerShell: '+c.trim());if(!list&&!err)err='x '+c.trim().slice(0,200)});
+  let done=false;const end=e=>{if(done||list||proc!==p)return;done=true;lost();
+   if(want&&was){say(`Verbinding met ${port} verbroken. Nieuwe poging over 5 seconden…`,true);clearTimeout(retry);retry=setTimeout(()=>want&&connect(),5000)}
+   else if(want){want=false;say(err?why(err,dev):e?.message||'De seriële brug is onverwacht gestopt. Zie het communicatielog.',true)}
+   else say('Niet verbonden.')};
+  p.on('error',end);p.on('close',()=>end());p.on('exit',()=>setTimeout(end,150));
+ }catch(e){if(!list){want=false;lost();say(/^EPERM/.test(e.message)?'Zonder toestemming kan de app niet bij de COM-poort. Druk opnieuw op OPEN en kies toestaan.':e.message,true)}}
+}
+function disconnect(){want=false;clearTimeout(retry);const p=proc;if(!p){lost();say('Niet verbonden.');return}
+ if(amp){amp.q=[];amp.wait=null;amp.stop()}
+ setTimeout(()=>p.stdin.write('C\n').catch(()=>{}),250);setTimeout(()=>{if(proc===p)p.kill().catch(()=>{})},2500);say('Verbinding sluiten…')}
+// --- knoppen
+$('open').onclick=async()=>{if((await desktop.permissions.state('full-access'))==='denied'){await desktop.permissions.manage().catch(()=>{})}connect()};
+$('close').onclick=disconnect;
+$('ants').onclick=e=>{const b=e.target.closest('button');if(!b||!amp)return;if(amp.rf){amp.note='Niet van antenne wisselen tijdens het zenden.';return render()}amp.note='';amp.antenna(+b.dataset.a);render()};
+const seg=n=>{if(amp.rf){amp.note='Niet van segment wisselen tijdens het zenden.';return render()}amp.note='';amp.toSegment(amp.seg+n)};
+$('segup').onclick=()=>seg(1);$('segdn').onclick=()=>seg(-1);
+$('opr').onclick=()=>{const go=()=>{amp.note='';amp.oper(amp.mode!=='opr')};if(!amp.rf)go();else if(amp.mode==='opr')arm('opr','Er is stuurvermogen. Druk nogmaals om toch naar standby te gaan.',go);else{amp.note='Stop eerst met zenden voor je naar OPERATE gaat.'}render()};
+$('pwr').onclick=()=>{
+ if(amp.power==='on')return arm('pwr','Druk nogmaals op ON/OFF om de versterker uit te schakelen.',()=>amp.powerOff());
+ if(!demo&&!cfg.rpon){amp.note=amp.power==='?'?'Nog geen status ontvangen van de versterker. ':'';amp.note+='Inschakelen vanaf de pc kan alleen met de RPON-adapter. Heb je die, vink ze dan aan bij Instellingen.';return render()}
+ arm('pwr','Druk nogmaals op ON/OFF om de versterker in te schakelen.',()=>{amp.note='';demo?sim.pulse():proc.stdin.write('P '+cfg.pulse+'\n').catch(()=>{})})};
+$('mstart').onclick=()=>{cfg.meas=true;save();amp.measure(cfg.ma,cfg.mb);render()};
+$('mstop').onclick=()=>{cfg.meas=false;save();amp.stop();render()};
+for(const k of ['ma','mb'])$(k).onchange=e=>{cfg[k]=e.target.value;save();if(amp?.meas)amp.measure(cfg.ma,cfg.mb);render()};
+for(const k of ['port','baud','parity','data','stop','pulse'])$(k).onchange=e=>{cfg[k]=e.target.value;save();if(k!=='pulse'&&open&&!demo){amp.note='Nieuwe poortinstelling bewaard. Druk op CLOSE en daarna op OPEN.';render()}};
+for(const k of ['auto','rpon','ontop'])$(k).onchange=e=>{cfg[k]=e.target.checked;save();if(k==='ontop')win()};
+$('logbox').ontoggle=()=>{drawLog();$('log').scrollTop=1e9};
+$('copy').onclick=()=>navigator.clipboard.writeText(logs.join('\n')).then(()=>{$('copy').textContent='Gekopieerd'},()=>{$('copy').textContent='Kopiëren mislukt'}).then(()=>setTimeout(()=>$('copy').textContent='Kopieer log',1500));
+const size=()=>{document.body.classList.toggle('mini',cfg.mini);$('mini').textContent=cfg.mini?'Groot paneel':'Klein paneel';$('mini').setAttribute('aria-pressed',cfg.mini);desktop?.window?.place(cfg.mini?{width:560,height:600}:{width:680,height:860}).catch(()=>{});render()};
+$('mini').onclick=()=>{cfg.mini=!cfg.mini;save();size()};
+// zelfde opties bij elke start, anders herlaadt het venster
+const win=()=>desktop?.window?.setOptions({width:680,height:860,minWidth:380,minHeight:320,...(cfg.ontop?{alwaysOnTop:true}:{})}).catch(e=>{if(cfg.ontop){cfg.ontop=false;$('ontop').checked=false;save();say('Altijd bovenop is niet toegestaan: '+e.message,true)}});
+const icon=()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle='#51443e';g.fillRect(0,0,256,256);g.fillStyle='#c6e83a';g.fillRect(28,112,200,84);
+ for(let i=0;i<8;i++){g.fillStyle=i<5?'#35e04e':'#ff4b45';g.fillRect(28+i*25.6,52,20,34)}g.fillStyle='#16240a';g.font='bold 64px sans-serif';g.textAlign='center';g.fillText('2000',128,177);return c.toDataURL('image/png')};
+const intro=t=>{$('intro').hidden=false;$('introtext').textContent=t};
+function startDemo(){demo=true;sim=new Sim(f=>amp.rx(f));started(f=>setTimeout(()=>sim.rx(f),60))}
+setInterval(()=>{if(amp){amp.tick();render()}},100);
+size();
+(async()=>{
+ const w=self.claude?.use?claude.use('desktop').catch(()=>null):Promise.resolve(null);
+ let shown=false;const t=setTimeout(()=>{shown=true;intro('Hier zie je een demonstratie. De COM-poort is alleen bereikbaar in de geïnstalleerde Windows-app.');startDemo()},2500);
+ const d=await w;clearTimeout(t);desktop=d;
+ if(d?.fs&&d.childProcess){
+  if(shown){sim.end();demo=false;lost();$('intro').hidden=true}
+  d.app.dock.setIcon(icon()).catch(()=>{});await win();size();
+  if((await d.permissions.state('full-access').catch(()=>''))==='granted'){if(cfg.auto)connect();else connect('LIST');}
+  else say('Druk op OPEN om te verbinden met '+cfg.port+'. Windows-toegang wordt dan een keer gevraagd.');
+  return}
+ if(!shown)startDemo();
+ const st=await d?.install?.state().catch(()=>null);
+ if(st==='available'||st==='installed'){
+  intro(st==='installed'?'Dit is een demonstratie. Open de geïnstalleerde app om je versterker te bedienen.':'Dit is een demonstratie. Installeer de app om via de COM-poort je versterker te bedienen.');
+  const b=$('install'),op=st==='installed'&&d.install.open;b.hidden=st==='installed'&&!op;b.textContent=op?'Open de app':'Installeer als app';
+  b.onclick=()=>d.install[op?'open':'request']().then(r=>{if(r==='installed')intro('Geïnstalleerd. Open Acom 2000A Control vanuit het startmenu.');else if(r==='failed'||r==='unavailable')intro('Dat lukte niet. Kies “Install as app” in het menu van dit artifact in de Claude-desktopapp.')},e=>intro('Dat lukte niet: '+e.message));
+ }else intro('Dit is een demonstratie. Open deze pagina in de Claude-desktopapp voor Windows en kies daar “Install as app” om je versterker te bedienen.');
+})();
+}
+</script>
+</body>
+</html>
