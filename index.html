@@ -268,15 +268,19 @@ const show=(c,v)=>v==null||!isFinite(v)?'----':v.toFixed(METRICS[c][5])+METRICS[
 class Amp{
  constructor(send,change,log=()=>{},now=()=>Date.now()){
   Object.assign(this,{send,change,log,now,buf:[],q:[],wait:null,addr:0x41,t0:now(),lastRx:0,power:'?',mode:'?',fwd:0,ref:0,u:0,temp:null,
-   seg:null,ant:null,usr:null,band:null,range:null,antUsr:null,warn:0,fault:null,vals:{},meas:null,lastMeas:0,lastAsk:0,stopAt:-1e9,busyUntil:0,offAsked:false,expect:null,note:'',info:null,quiet:0,startAt:0,warm:150000,pk:0,prk:0,all:false,turn:0,turnAt:0,cur:null})}
+   seg:null,ant:null,usr:null,band:null,range:null,antUsr:null,warn:0,fault:null,vals:{},meas:null,lastMeas:0,lastAsk:0,stopAt:-1e9,busyUntil:0,offAsked:false,expect:null,note:'',info:null,quiet:0,startAt:0,warm:150000,pk:0,prk:0,all:false,turn:0,turnAt:0,cur:null,miss:0,silent:false,helloAt:0})}
  // --- ontvangen
  rx(bytes){for(const b of bytes){
-   if(b>=0x80&&b<=0xaf){this.lastRx=this.now();if(b<=0x90){this.fwd=b-0x80;this.pk=Math.max(this.pk,this.fwd);this.alive()}else if(b>=0xa0&&b<=0xa8){this.ref=b-0xa0;this.prk=Math.max(this.prk,this.ref);this.alive()}continue}
+   if(b>=0x80&&b<=0xaf){this.lastRx=this.now();this.heard();if(b<=0x90){this.fwd=b-0x80;this.pk=Math.max(this.pk,this.fwd);this.alive()}else if(b>=0xa0&&b<=0xa8){this.ref=b-0xa0;this.prk=Math.max(this.prk,this.ref);this.alive()}continue}
    if(b===0xff){this.buf=[b];continue}
    if(b===0||b===13){if(this.buf.length>2)this.frame(this.buf);this.buf=[];continue}
    if(this.buf.length>250)this.buf=[];
    this.buf.push(b)}
   this.change()}
+ // Een uitgeschakelde versterker antwoordt niet. Na drie vragen zonder antwoord zwijgt de pc en luistert
+ // hij alleen: berichten tijdens het opstarten kunnen de versterker storen.
+ hush(){this.silent=true;this.miss=0;this.q=[];this.vals={};this.fwd=this.ref=this.u=0;this.power=this.power==='off'||this.power==='cool'?'off':'?';this.mode='?'}
+ heard(){this.miss=0;if(this.silent){this.silent=false;this.helloAt=this.now()+5000;this.power='?'}}
  alive(){if(this.power==='?')this.power='on'}
  byte(s,i){const a=s.charCodeAt(i)-48,b=s.charCodeAt(i+1)-48;return a>=0&&a<16&&b>=0&&b<16?a*16+b:null}
  frame(f){
@@ -284,7 +288,7 @@ class Amp{
   this.log('RX',f);
   if(from<0x40||from>0x5f)return;
   if(from>=0x50){if(s[0]==='E')this.setFault(s);return}
-  this.addr=from;this.lastRx=this.now();
+  this.addr=from;this.lastRx=this.now();this.heard();
   if(this.wait&&s.startsWith(this.wait.until))this.wait=null;
   const c=s[0],x=this.byte(s,1);
   if(METRICS[c]){
@@ -293,9 +297,9 @@ class Amp{
    this.lastMeas=this.now();this.busyUntil=0;this.alive();return}
   switch(c){
    case'1':this.quiet=this.now()+this.warm;this.power='on';this.offAsked=false;this.note='Versterker ingeschakeld.';break;
-   case'2':if(!this.offAsked){this.power='on';this.note='Hoogspanning ingeschakeld.'}break;
+   case'2':if(!this.offAsked){if(this.power!=='on'&&!this.quiet)this.quiet=this.now()+this.warm;this.power='on';this.note='Hoogspanning ingeschakeld.'}break;
    case'3':this.off('cool');this.note='Uitgeschakeld, buizen worden nog gekoeld.';break;
-   case'4':this.off('off');this.note='Versterker is uit.';break;
+   case'4':this.off('off');this.hush();this.note='Versterker is uit.';break;
    case'O':case'S':this.power='on';this.offAsked=false;this.mode=c==='O'?'opr':'stb';this.fault=null;if(this.expect==='O'||this.expect==='S'){this.expect=null;this.note=''}break;
    case'U':if(x==null)break;this.u=x;if(x&0x35)this.alive();if(this.power==='on')this.mode=x&1?'opr':'stb';break;
    case'I':{const n=s.charCodeAt(1)-48;if(n>=0&&n<16){this.temp=n;this.alive()}break}
@@ -326,12 +330,15 @@ class Amp{
  ask(msg,until,ms){if(!this.q.some(i=>i.msg===msg)&&this.wait?.msg!==msg)this.put(msg,until,ms)}
  tick(){
   const n=this.now();
-  if(this.wait&&n>this.wait.end)this.wait=null;
+  if(this.wait&&n>this.wait.end){if(this.wait.until!=='F'&&this.lastRx<this.wait.at)this.miss++;this.wait=null}
+  if(this.miss>=3)this.hush();
   if(this.expect&&n>this.expEnd){this.expect=null;this.note='Geen bevestiging van de versterker ontvangen.';this.change()}
   if(this.startAt&&this.power==='on')this.startAt=0;
-  if(this.startAt&&n-this.startAt>25000){this.startAt=this.quiet=0;this.note='De versterker reageert niet op het inschakelen.'}
+  if(this.startAt&&n-this.startAt>60000){this.startAt=this.quiet=0;this.note='De versterker reageert niet op het inschakelen.'}
   if(n<this.quiet){const i=this.q.findIndex(q=>q.msg==='0');if(i<0||this.wait)return;this.q=[this.q[i]];this.quiet=0}
-  else if(this.quiet){this.quiet=0;this.q=[];this.note='Opwarmen klaar.';this.hello();return}
+  else if(this.quiet){this.quiet=0;this.q=[];this.helloAt=0;this.note='Opwarmen klaar.';this.hello();return}
+  if(this.silent)return;
+  if(this.helloAt){if(n<this.helloAt)return;this.helloAt=0;this.q=[];this.hello();return}
   // Voor de telemetrie: om de beurt het gekozen paar en een ander paar, telkens 1,5 s.
   let turned=false;
   if(!this.meas||!this.all)this.cur=null;
@@ -344,7 +351,7 @@ class Amp{
    this.lastAsk=n;this.q.push({msg:'M'+pair,until:pair[0],ms:700})}
   if(this.wait||!this.q.length)return;
   const it=this.q.shift(),f=[it.to||this.addr,0x71,...[...it.msg].map(c=>c.charCodeAt(0)),0];
-  this.wait={msg:it.msg,until:it.until,end:n+it.ms};this.log('TX',f);this.send(f)}
+  this.wait={msg:it.msg,until:it.until,at:n,end:n+it.ms};this.log('TX',f);this.send(f)}
  hello(){this.put('L','L',900,false,0xff);this.put('W7','W1',1500);this.put('R','R',1500)}
  // --- opdrachten
  get rf(){return this.fwd>0||!!(this.u&2)}
@@ -372,7 +379,7 @@ class Sim{
   if(this.t%30===0)this.f('L',0xff);
   if(this.m&&this.t%3===0)for(const c of this.m){const p=this.p,v={i:enc(Math.sqrt(p*16)|0),t:enc(Math.sqrt(p*3)|0),e:enc(tx?150:0)+enc(tx?90:0),l:enc(tx?152:168),p:enc(tx?90:4),
     z:tx?enc(100)+enc(26):enc(0)+enc(0),k:tx?enc(110)+enc(40):enc(0)+enc(0),f:enc(tx?140:0),h:enc(7)+enc(0),r:enc(187+this.t%2),m:enc(62),n:enc(63),j:enc(101),x:enc(152),y:enc(153),b:enc(110),w:enc(180),s:enc(tx?150:0)}[c]??enc(3);this.f(c+v)}}
- rx(f){const s=String.fromCharCode(...f.slice(2,-1));
+ rx(f){const s=String.fromCharCode(...f.slice(2,-1));if(!this.on)return;
   if(s==='L')this.f('L',0xff);
   else if(s==='W7')this.w1();
   else if(s==='R')this.f('R0'+'000000'+'000000'+'0000001');
@@ -383,7 +390,7 @@ class Sim{
    for(let a=0;a<10;a++)d.push(2,50,60,a<4?1:0);d.push(this.ant,0,0,0);this.f('G1'+enc(this.seg)+d.map(enc).join(''))}
   else if(s==='MM')this.m=null;else if(s[0]==='M')this.m=s.slice(1);
   else if(s==='0'){this.on=this.opr=this.tx=false;this.f('2',0xff);setTimeout(()=>this.f('3',0xff),600);setTimeout(()=>{if(!this.on)this.f('4',0xff)},4000)}}
- pulse(){this.on=true;this.f('1',0xff);this.f('2',0xff);this.f('S',0xff);this.leds()}
+ pulse(){setTimeout(()=>{this.on=true;this.f('1',0xff);this.f('2',0xff);this.f('S',0xff);this.leds()},2000)}
 }
 </script>
 <script>
@@ -430,7 +437,7 @@ function render(){
  const st=!open?'-----':a.power==='off'?'OFF':a.power==='cool'?'COOL':a.mode==='opr'?'OPER':a.mode==='stb'?'STBY':'-----';
  const mhz=k=>(k/1000).toFixed(3).padStart(6,'0');
  const l1='°C'+'\x01'.repeat(Math.min(12,a.temp||0)).padEnd(12,'_')+st.padStart(6);
- const l2=!open?'   NIET VERBONDEN':a.seg==null?'':((a.range?mhz(a.range[0])+'-'+mhz(a.range[1]):'SEGMENT '+a.seg).padEnd(14)+'A'+a.ant+' '+(a.usr?'USR':'DEF'));
+ const l2=!open?'   NIET VERBONDEN':a.silent?'   GEEN ANTWOORD':a.seg==null?'':((a.range?mhz(a.range[0])+'-'+mhz(a.range[1]):'SEGMENT '+a.seg).padEnd(14)+'A'+a.ant+' '+(a.usr?'USR':'DEF'));
  let l3='',l4='';
  if(a.fault){l3='FOUT E'+a.fault.code;l4='PARAMETER '+(a.fault.par||'--')}
  else if(open&&a.warming){l3=a.startAt?' WACHTEN OP':' OPWARMEN';l4=a.startAt?' VERSTERKER':' NOG '+Math.ceil((a.quiet-Date.now())/1000)+' S'}
@@ -443,7 +450,7 @@ function render(){
   else if(armed)m=armed.text;
   else if(pulsing)m='Inschakelpuls wordt gegeven…';
   else if(a.warming)m=(a.startAt?'Inschakelsignaal gegeven, wachten op de versterker.':'De versterker warmt op.')+' De app stuurt nu even geen commando’s, zoals ACOM vraagt.'+(a.note&&a.note!=='Hoogspanning ingeschakeld.'?' '+a.note:'');
-  else if(!a.lastRx&&Date.now()-a.t0>7000){m='De poort is open, maar de versterker antwoordt niet. Controleer de netspanning, de kabel (2 naar 3, 3 naar 2, 5 naar 5) en de gekozen COM-poort.';b=true}
+  else if(a.silent)m=(a.note?a.note+' ':'')+'De versterker antwoordt niet, dus waarschijnlijk staat hij uit. Staat hij toch aan, controleer dan de kabel (2 naar 3, 3 naar 2, 5 naar 5) en de COM-poort.'
   else if(a.busyUntil>Date.now())m='De RCU staat zelf in MEASURE. Verlaat dat menu op de RCU, dan kan de pc weer meten.';
   else if(a.note)m=a.note}
  if(demo&&!b)m='Demonstratie met een nagebootste versterker. '+(armed?armed.text:a.note||'');
@@ -503,12 +510,14 @@ $('opr').onclick=()=>{const go=()=>{amp.note='';amp.oper(amp.mode!=='opr')};if(!
 $('pwr').onclick=()=>{
  if(amp.startAt){amp.note='Er is net een inschakelsignaal gegeven. Wacht op antwoord van de versterker.';return render()}
  if(amp.power==='on')return arm('pwr','Druk nogmaals op ON/OFF om de versterker uit te schakelen.',()=>{amp.powerOff();mq('turn_off')});
- const viaMq=cfg.mqtt&&!!desktop?.mqtt;
- if(!demo&&!cfg.rpon&&!viaMq){amp.note=amp.power==='?'?'Nog geen status ontvangen van de versterker. ':'';amp.note+='Inschakelen vanaf de pc kan met de RPON-adapter (zie Instellingen) of via MQTT en een relais.';return render()}
- arm('pwr','Druk nogmaals op ON/OFF om de versterker in te schakelen.',()=>{
+ const viaMq=cfg.mqtt&&!!desktop?.mqtt,idle=amp.silent||amp.power==='off';
+ if(!demo&&!cfg.rpon&&!viaMq){amp.note='Inschakelen vanaf de pc kan met de RPON-adapter (zie Instellingen) of via MQTT en een relais.';return render()}
+ // Antwoordt de versterker niet, dan is hij uit en volstaat een druk. Anders is een puls riskant.
+ const go=()=>{
   amp.note='';amp.starting();if(demo)return sim.pulse();
   if(cfg.rpon)proc.stdin.write('P '+cfg.pulse+'\n').catch(()=>{});
-  mq('turn_on')})};
+  mq('turn_on')};
+ if(idle)go();else arm('pwr','De toestand van de versterker is nog niet bekend. Druk nogmaals op ON/OFF om toch in te schakelen.',go)};
 // --- MQTT, alleen in het Windows-programma
 const mqcfg=()=>({host:cfg.mqhost,port:+cfg.mqport,tls:cfg.mqtls,user:cfg.mquser,topic:cfg.mqtopic});
 const mqlog=t=>{logs.push(new Date().toLocaleTimeString('nl-BE')+' MQTT '+t);if($('logbox').open)drawLog()};
@@ -535,10 +544,10 @@ const discovery=()=>{const T=cfg.mqtopic,list=[],
  for(const c in METRICS){const [name,,,,unit,dec]=METRICS[c];add('sensor',KEY[c],name,wanted().includes(c)&&{state_class:'measurement',suggested_display_precision:dec,...(unit?{unit_of_measurement:unit}:{}),...(CLS[unit]?{device_class:CLS[unit]}:{})})}
  return list};
 const STATES=['off','cooling','switching_on','warming_up','standby','operate','on'];
-const snapshot=()=>{const a=amp,n=Date.now(),live=!!a&&open&&n-a.lastRx<(a.meas&&a.power==='on'&&!a.warming?30000:200000),s={};
+const snapshot=()=>{const a=amp,n=Date.now(),live=!!a&&open&&!a.silent&&a.lastRx>0,s={};
  if(a&&(a.rf||a.pk))a.rfAt=n;
  s.connected=live;
- s.state=!live?null:a.startAt?'switching_on':a.warming?'warming_up':a.power==='off'?'off':a.power==='cool'?'cooling':a.mode==='opr'?'operate':a.mode==='stb'?'standby':a.power==='on'?'on':null;
+ s.state=!a||!open?null:a.startAt?'switching_on':a.power==='off'?'off':!live?null:a.warming?'warming_up':a.power==='off'?'off':a.power==='cool'?'cooling':a.mode==='opr'?'operate':a.mode==='stb'?'standby':a.power==='on'?'on':null;
  s.antenna=live?a.ant:null;s.segment=live?a.seg:null;
  s.frequency_range=live&&a.range?`${(a.range[0]/1000).toFixed(3)}-${(a.range[1]/1000).toFixed(3)} MHz`:null;
  s.transmitting=live&&n-(a.rfAt||0)<3000;

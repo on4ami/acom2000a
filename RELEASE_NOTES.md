@@ -5,6 +5,11 @@ Bedieningspaneel voor de ACOM 2000A, als zelfstandig Windows-programma (Windows 
 
 De bestanden zijn niet digitaal ondertekend. Windows kan daarom een SmartScreen-waarschuwing tonen.
 
+Nieuw in beta.4:
+- Het programma stuurt niets meer naar een versterker die uit staat of opstart. Het luistert tot hij zich meldt.
+- Inschakelen vraagt nog maar een druk op ON/OFF. Uitschakelen blijft twee keer.
+- Gebruikershandleiding: https://github.com/on4ami/acom2000a/blob/main/docs/HANDLEIDING.md
+
 Nieuw in beta.3:
 - MQTT-bericht op topic `Acomremote` bij de ON/OFF-knop. Home Assistant vindt de knop vanzelf.
 - Telemetrie via MQTT: toestand, antenne, vermogen, temperatuur, storingen en tot 20 meetwaarden als sensoren in Home Assistant.

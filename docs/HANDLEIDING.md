@@ -83,12 +83,14 @@ De balken tonen het uitgaande vermogen in kW en het gereflecteerde vermogen in W
 | **OPR/STB** | Wisselt tussen operate en standby |
 | **ANT 0 – 9** | Kiest een antenne en laat de versterker daarvoor afstemmen |
 | **SEG − / +** | Gaat naar het vorige of volgende frequentiesegment |
-| **ON/OFF** | Schakelt de versterker uit of in. Druk **twee keer** binnen 4 seconden |
+| **ON/OFF** | Schakelt de versterker in of uit. Inschakelen: **één** druk. Uitschakelen: **twee** keer binnen 4 seconden |
 
 **Beveiligingen**
 - Tijdens het zenden kun je niet van antenne of segment wisselen en niet naar operate gaan.
 - Is er stuurvermogen en wil je naar standby, dan vraagt het programma een tweede druk.
 - Na het inschakelen stuurt het programma 150 seconden geen commando's, zoals ACOM vraagt. Alleen uitschakelen kan dan nog.
+
+Antwoordt de versterker niet, dan staat er `GEEN ANTWOORD`. Dat is normaal als hij uit staat. Het programma stuurt dan niets en luistert alleen, zodat het de versterker niet stoort bij het opstarten.
 
 Het display wijzigt pas als de versterker de opdracht bevestigt.
 
@@ -116,7 +118,7 @@ De adapter schakelt als DTR en RTS van de COM-poort allebei aan zijn.
 
 1. Gebruik een volledige nulmodemkabel: 2-3, 3-2, 4-6, 6-4, 7-8, 8-7 en 5-5. Pin 1 en 9 blijven los.
 2. Vink **RPON** aan bij Instellingen en begin met een puls van 3 seconden.
-3. Druk twee keer op **ON/OFF**.
+3. Druk op **ON/OFF**. Het duurt ongeveer 20 seconden voor de versterker zich bij het programma meldt.
 
 Goedkope USB-adapters sturen DTR en RTS niet altijd, of met een te lage spanning. Meet dit na. Aansluitgegevens staan in de [handleiding van ACOM](https://www.acom-bg.com/sites/default/files/manuals/ACOM%20RPON%20User%20Manual%20GB%2001_2011.pdf).
 
@@ -129,6 +131,8 @@ Een relais met **potentiaalvrij contact** sluit pin 5 en pin 9 van de RCU-connec
 3. Sluit ze aan op **COM en NO** van het relais. Gebruik nooit NC en zet nooit spanning op pin 5.
 4. Laat **RPON uit** in het programma.
 
+> Schakel maar op **één** plaats in: het programma, Home Assistant **of** de RCU. Wacht daarna minstens 60 seconden voor je het opnieuw probeert.
+>
 > De inschakelfunctie is een wisselfunctie: een puls terwijl de versterker aan staat, kan hem uitschakelen. Zorg dat het relais vanzelf loslaat en gebruik nooit twee manieren tegelijk.
 
 ## 8. MQTT en Home Assistant
@@ -149,7 +153,7 @@ In Home Assistant heb je de MQTT-integratie nodig, met automatische detectie aan
 
 | Topic | Inhoud |
 |---|---|
-| `Acomremote` | `{"event_type":"turn_on"}` of `{"event_type":"turn_off"}` bij elke bevestigde druk op ON/OFF |
+| `Acomremote` | `{"event_type":"turn_on"}` of `{"event_type":"turn_off"}` bij elke uitgevoerde druk op ON/OFF |
 | `Acomremote/telemetry` | Alle gegevens als JSON |
 | `Acomremote/status` | `online` of `offline` |
 
@@ -222,7 +226,8 @@ Reageer alleen op `turn_on`. Uitschakelen doet het programma zelf via de COM-poo
 | De poort is in gebruik door een ander programma | Sluit dat programma en druk opnieuw op **OPEN** |
 | De poort bestaat niet op deze pc | Controleer de adapter en kies een poort met **(gevonden)** |
 | De driver weigert de poort te openen | Trek de USB-adapter uit, wacht 10 seconden en steek hem terug in. Werkt dat niet, vernieuw dan de driver of probeer een andere adapter |
-| De poort is open, maar de versterker antwoordt niet | Controleer de netspanning, de kabel (2-3, 3-2, 5-5) en de gekozen poort |
+| De versterker antwoordt niet | Normaal als hij uit staat. Staat hij aan, controleer dan de kabel (2-3, 3-2, 5-5) en de gekozen poort |
+| `MICROPROCESSOR CONFLICT` op de RCU | Zet de versterker 5 minuten uit en probeer opnieuw, zoals ACOM voorschrijft. Schakel daarna in zonder een tweede druk of puls. Controleer ook of de RS-232-kabel alleen 2-3, 3-2 en 5-5 verbindt als je geen RPON hebt |
 | Geen bevestiging van de versterker ontvangen | Kijk op de RCU wat de versterker doet en probeer opnieuw |
 | De versterker meldt een fout | Kijk op de RCU onder HELP voor de betekenis van de code |
 | De versterker reageert niet op het inschakelen | Controleer de hoofdschakelaar en de adapter of het relais |

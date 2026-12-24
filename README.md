@@ -44,7 +44,7 @@ Seriele instellingen van de 2000A: 1200 baud, 8 databits, geen pariteit, 1 stopb
 
 Vul bij **MQTT en Home Assistant** de broker in en druk op **Bewaar en test**. Home Assistant toont dan vanzelf het apparaat **ACOM 2000A** met de gebeurtenis-entiteit **Aan-uitknop** (MQTT-integratie met automatische detectie).
 
-Bij elke bevestigde druk op ON/OFF komt op topic `Acomremote`:
+Bij elke uitgevoerde druk op ON/OFF komt op topic `Acomremote`:
 
 ```json
 {"event_type":"turn_on"}
