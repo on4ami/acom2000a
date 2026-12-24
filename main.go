@@ -163,6 +163,24 @@ func main() {
 			}
 		}
 	})
+	secret := filepath.Join(dir, "mqtt.key")
+	w.Bind("__mqttpass", func(s string) error { return saveSecret(secret, s) })
+	w.Bind("__mqtt", func(id int, settings, event string) {
+		go func() {
+			var c mqttConfig
+			err := json.Unmarshal([]byte(settings), &c)
+			if err == nil {
+				c.pass = loadSecret(secret)
+				err = mqttSend(c, event)
+			}
+			text := ""
+			if err != nil {
+				text = err.Error()
+			}
+			b, _ := json.Marshal([]any{id, text})
+			w.Dispatch(func() { w.Eval("__mq(..." + string(b) + ")") })
+		}()
+	})
 	w.Bind("__ontop", func(on bool) {
 		after := ^uintptr(1) // HWND_NOTOPMOST
 		if on {

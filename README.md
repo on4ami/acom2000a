@@ -21,6 +21,8 @@ De Claude-versie van het paneel werkt met een echte 2000A. De seriele code in he
 - Klein paneel, venster altijd bovenop, automatisch verbinden
 - Onthoudt de positie en grootte van het venster
 - Communicatielog
+- Stuurt na het inschakelen 150 seconden geen commando's, zoals ACOM vraagt
+- MQTT-bericht bij de ON/OFF-knop, met automatische detectie in Home Assistant
 
 Niet ingebouwd: auto-tune, bediening via het netwerk en de koppeling met Logger32 of DXLog.
 
@@ -34,11 +36,37 @@ Instellingen staan in `%APPDATA%\Acom2000AControl\settings.json`.
 
 Seriele instellingen van de 2000A: 1200 baud, 8 databits, geen pariteit, 1 stopbit.
 
+## MQTT en Home Assistant
+
+Vul bij **MQTT en Home Assistant** de broker in en druk op **Bewaar en test**. Home Assistant toont dan vanzelf het apparaat **ACOM 2000A** met de gebeurtenis-entiteit **Aan-uitknop** (MQTT-integratie met automatische detectie).
+
+Bij elke bevestigde druk op ON/OFF komt op topic `Acomremote`:
+
+```json
+{"event_type":"turn_on"}
+```
+
+of `turn_off`. Het bericht gaat met QoS 1 en zonder retain, zodat een herstart van Home Assistant de knop niet opnieuw indrukt.
+
+Trigger voor een automatisering:
+
+```yaml
+triggers:
+  - trigger: mqtt
+    topic: Acomremote
+    payload: turn_on
+    value_template: "{{ value_json.event_type }}"
+```
+
+De ON/OFF-functie van de versterker is een wisselfunctie. Laat Home Assistant dus geen inschakelpuls geven bij `turn_off`, en gebruik niet tegelijk de RPON-adapter en een relais.
+
+Het wachtwoord wordt versleuteld bewaard (Windows DPAPI). Deze functie zit alleen in het Windows-programma, niet in het Claude-artifact.
+
 ## Kabel
 
 Zonder Remote Power-On adapter (RPON): enkel 2 naar 3, 3 naar 2 en 5 naar 5.
 
-**Verbind pin 1 en 9 nooit.** Daar staat 48 V op voor de RCU, wat de COM-poort kan beschadigen.
+**Verbind pin 1 en 9 nooit.** Daar staat een voedingsspanning op, volgens ACOM's schema ongeveer +18 en -18 V. Dat kan de COM-poort beschadigen.
 
 Inschakelen vanaf de pc werkt alleen met de RPON-adapter.
 

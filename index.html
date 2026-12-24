@@ -64,6 +64,7 @@ details{border-top:1px solid var(--line);margin-top:20px}details+details{margin-
 summary{cursor:pointer;padding:12px 0;font-weight:600;min-height:44px}
 .four{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px}
 .set{display:grid;gap:13px;padding-bottom:16px}.set label{display:grid;gap:4px}.set .ck{display:flex;gap:10px;align-items:flex-start}.ck input{width:22px;height:22px;flex:none;accent-color:var(--amber)}
+.set input:not([type=checkbox]){font:inherit;font-size:16px;width:100%;min-height:44px;background:#fff;color:#1b1412;color-scheme:light;border:0;border-radius:6px;padding:0 9px}
 .set p,.set small{margin:0;color:var(--soft);font-size:15px}
 pre{margin:0 0 12px;background:#1b1412;color:#d6f07a;padding:10px;height:220px;overflow:auto;font:13px/1.5 Consolas,monospace;border-radius:6px}
 </style>
@@ -91,7 +92,20 @@ pre{margin:0 0 12px;background:#1b1412;color:#d6f07a;padding:10px;height:220px;o
 <label class="ck" for="ontop"><input type="checkbox" id="ontop"><span>Venster altijd bovenop</span></label>
 <label class="ck" for="rpon"><input type="checkbox" id="rpon"><span>Ik heb de Remote Power-On adapter (RPON). Alleen dan kan de versterker vanaf de pc ingeschakeld worden, met een puls op DTR en RTS.</span></label>
 <label for="pulse">Duur van de inschakelpuls<select id="pulse"><option value="3">3 seconden</option><option value="5">5 seconden</option><option value="10">10 seconden</option></select></label>
-<p>Kabel zonder RPON: enkel 2 naar 3, 3 naar 2 en 5 naar 5. Verbind pin 1 en 9 nooit: daar staat 48 V op voor de RCU, wat de COM-poort kan beschadigen.</p>
+<p>Kabel zonder RPON: enkel 2 naar 3, 3 naar 2 en 5 naar 5. Verbind pin 1 en 9 van de RS-232-connector nooit: daar staat een voedingsspanning van ongeveer +18 en −18 V op, die de COM-poort kan beschadigen.</p>
+</div></details>
+<details id="mqbox" hidden><summary>MQTT en Home Assistant</summary><div class="set">
+<label class="ck" for="mqtt"><input type="checkbox" id="mqtt"><span>Stuur een MQTT-bericht bij elke bevestigde druk op ON/OFF</span></label>
+<div class="four">
+<label for="mqhost">Broker<input id="mqhost" autocomplete="off" spellcheck="false" placeholder="IP-adres of naam"></label>
+<label for="mqport">Poort<input id="mqport" inputmode="numeric" autocomplete="off"></label>
+<label for="mqtopic">Topic<input id="mqtopic" autocomplete="off" spellcheck="false"></label>
+<label for="mquser">Gebruiker<input id="mquser" autocomplete="off" spellcheck="false"></label>
+<label for="mqpass">Wachtwoord<input id="mqpass" type="password" autocomplete="off"></label>
+</div>
+<label class="ck" for="mqtls"><input type="checkbox" id="mqtls"><span>Versleutelde verbinding (TLS, meestal poort 8883)</span></label>
+<button class="flat" id="mqsave">Bewaar en test</button><p id="mqout" role="status"></p>
+<p>Home Assistant vindt de knop vanzelf als “ACOM 2000A”. De test stuurt geen ON of OFF. Schakelt Home Assistant de versterker in met een relais, laat RPON dan uit: twee pulsen kunnen hem weer uitschakelen.</p>
 </div></details>
 <details><summary>Versterkergegevens</summary><p id="info">Nog niet ontvangen.</p></details>
 <details id="logbox"><summary>Communicatielog</summary><pre id="log" tabindex="0"></pre><button class="flat" id="copy">Kopieer log</button></details>
@@ -251,7 +265,7 @@ const show=(c,v)=>v==null||!isFinite(v)?'----':v.toFixed(METRICS[c][5])+METRICS[
 class Amp{
  constructor(send,change,log=()=>{},now=()=>Date.now()){
   Object.assign(this,{send,change,log,now,buf:[],q:[],wait:null,addr:0x41,t0:now(),lastRx:0,power:'?',mode:'?',fwd:0,ref:0,u:0,temp:null,
-   seg:null,ant:null,usr:null,band:null,range:null,antUsr:null,warn:0,fault:null,vals:{},meas:null,lastMeas:0,lastAsk:0,stopAt:-1e9,busyUntil:0,offAsked:false,expect:null,note:'',info:null})}
+   seg:null,ant:null,usr:null,band:null,range:null,antUsr:null,warn:0,fault:null,vals:{},meas:null,lastMeas:0,lastAsk:0,stopAt:-1e9,busyUntil:0,offAsked:false,expect:null,note:'',info:null,quiet:0,startAt:0,warm:150000})}
  // --- ontvangen
  rx(bytes){for(const b of bytes){
    if(b>=0x80&&b<=0xaf){this.lastRx=this.now();if(b<=0x90){this.fwd=b-0x80;this.alive()}else if(b>=0xa0&&b<=0xa8){this.ref=b-0xa0;this.alive()}continue}
@@ -275,7 +289,7 @@ class Amp{
     if(a==null||b==null)break;this.vals[s[i]]=METRICS[s[i]][3](a,b);i+=1+2*n}
    this.lastMeas=this.now();this.busyUntil=0;this.alive();return}
   switch(c){
-   case'1':this.power='on';this.offAsked=false;this.note='Versterker ingeschakeld.';break;
+   case'1':this.quiet=this.now()+this.warm;this.power='on';this.offAsked=false;this.note='Versterker ingeschakeld.';break;
    case'2':if(!this.offAsked){this.power='on';this.note='Hoogspanning ingeschakeld.'}break;
    case'3':this.off('cool');this.note='Uitgeschakeld, buizen worden nog gekoeld.';break;
    case'4':this.off('off');this.note='Versterker is uit.';break;
@@ -292,7 +306,10 @@ class Amp{
      if(this.expect==='W'){this.expect=null;this.note=''}}break;
    case'G':if(s[1]==='1')this.segment(s);break;
    case'R':if(s.length>=20)this.info={cover:s[1],sn:s.slice(2,8),front:s.slice(8,14),rear:s.slice(14,20),fw:s.slice(20)};break}}
- off(p){this.power=p;this.offAsked=false;this.mode='?';this.fwd=this.ref=0;this.u=0;this.vals={}}
+ // Tijdens het opwarmen wil ACOM geen commando's: 150 s zwijgen. Alleen uitschakelen mag.
+ starting(){this.startAt=this.now();this.quiet=this.startAt+this.warm;if(this.power!=='on')this.power='?'}
+ get warming(){return this.now()<this.quiet}
+ off(p){this.quiet=this.startAt=0;this.power=p;this.offAsked=false;this.mode='?';this.fwd=this.ref=0;this.u=0;this.vals={}}
  setFault(s){const a=this.byte(s,1);if(a!=null)this.fault={code:s.slice(1,3),par:s.slice(3,5)}}
  segment(s){
   const seg=this.byte(s,2);if(seg!==this.seg)return;
@@ -308,6 +325,10 @@ class Amp{
   const n=this.now();
   if(this.wait&&n>this.wait.end)this.wait=null;
   if(this.expect&&n>this.expEnd){this.expect=null;this.note='Geen bevestiging van de versterker ontvangen.';this.change()}
+  if(this.startAt&&this.power==='on')this.startAt=0;
+  if(this.startAt&&n-this.startAt>25000){this.startAt=this.quiet=0;this.note='De versterker reageert niet op het inschakelen.'}
+  if(n<this.quiet){const i=this.q.findIndex(q=>q.msg==='0');if(i<0||this.wait)return;this.q=[this.q[i]];this.quiet=0}
+  else if(this.quiet){this.quiet=0;this.q=[];this.note='Opwarmen klaar.';this.hello();return}
   if(this.meas&&n>this.busyUntil&&n-this.lastMeas>900&&n-this.lastAsk>1200&&!this.wait&&!this.q.length&&this.power!=='off'&&this.power!=='cool'){
    this.lastAsk=n;this.q.push({msg:'M'+this.meas,until:this.meas[0],ms:700})}
   if(this.wait||!this.q.length)return;
@@ -357,7 +378,7 @@ class Sim{
 <script>
 {
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const def={port:'COM12',baud:'1200',parity:'N',data:'8',stop:'1',auto:true,ontop:false,rpon:false,pulse:'10',ma:'i',mb:'r',mini:false,meas:true};
+const def={port:'COM12',baud:'1200',parity:'N',data:'8',stop:'1',auto:true,ontop:false,rpon:false,pulse:'10',ma:'i',mb:'r',mini:false,meas:true,mqtt:false,mqhost:'',mqport:'1883',mqtopic:'Acomremote',mquser:'',mqtls:false};
 let cfg={...def};try{cfg={...def,...JSON.parse(localStorage.getItem('acom2000a')||'{}')}}catch{}
 const save=()=>{try{localStorage.setItem('acom2000a',JSON.stringify(cfg))}catch{}};
 // --- opbouw
@@ -401,6 +422,7 @@ function render(){
  const l2=!open?'   NIET VERBONDEN':a.seg==null?'':((a.range?mhz(a.range[0])+'-'+mhz(a.range[1]):'SEGMENT '+a.seg).padEnd(14)+'A'+a.ant+' '+(a.usr?'USR':'DEF'));
  let l3='',l4='';
  if(a.fault){l3='FOUT E'+a.fault.code;l4='PARAMETER '+(a.fault.par||'--')}
+ else if(open&&a.warming){l3=a.startAt?' WACHTEN OP':' OPWARMEN';l4=a.startAt?' VERSTERKER':' NOG '+Math.ceil((a.quiet-Date.now())/1000)+' S'}
  else if(open&&a.meas){if(a.busyUntil>Date.now()){l3='RCU STAAT IN MEASURE'}else{l3=(' '+METRICS[cfg.ma][1]).padEnd(11)+METRICS[cfg.mb][1];l4=(' '+show(cfg.ma,a.vals[cfg.ma])).padEnd(11)+show(cfg.mb,a.vals[cfg.mb])}}
  lcd([l1,l2,l3,l4]);
  let m=status,b=bad;
@@ -409,15 +431,16 @@ function render(){
   else if(a.warn){m=WARN[a.warn]||'Waarschuwing '+a.warn;b=true}
   else if(armed)m=armed.text;
   else if(pulsing)m='Inschakelpuls wordt gegeven…';
+  else if(a.warming)m=(a.startAt?'Inschakelsignaal gegeven, wachten op de versterker.':'De versterker warmt op.')+' De app stuurt nu even geen commando’s, zoals ACOM vraagt.'+(a.note&&a.note!=='Hoogspanning ingeschakeld.'?' '+a.note:'');
   else if(!a.lastRx&&Date.now()-a.t0>7000){m='De poort is open, maar de versterker antwoordt niet. Controleer de netspanning, de kabel (2 naar 3, 3 naar 2, 5 naar 5) en de gekozen COM-poort.';b=true}
   else if(a.busyUntil>Date.now())m='De RCU staat zelf in MEASURE. Verlaat dat menu op de RCU, dan kan de pc weer meten.';
   else if(a.note)m=a.note}
  if(demo&&!b)m='Demonstratie met een nagebootste versterker. '+(armed?armed.text:a.note||'');
  if($('msg').textContent!==m)$('msg').textContent=m;$('msg').className=b||armed?'bad':'';
- for(const e of $('ants').children){const i=+e.dataset.a;e.disabled=!open;e.classList.toggle('sel',open&&a.ant===i);e.title=a.antUsr?(a.antUsr[i]?'Eigen afstemming (USR)':'Standaardafstemming (DEF)'):''}
+ for(const e of $('ants').children){const i=+e.dataset.a;e.disabled=!open||a.warming;e.classList.toggle('sel',open&&a.ant===i);e.title=a.antUsr?(a.antUsr[i]?'Eigen afstemming (USR)':'Standaardafstemming (DEF)'):''}
  $('open').disabled=open||want||demo;$('close').disabled=!open&&!want||demo;$('mstart').disabled=!open||!!a.meas;$('mstop').disabled=!open||!a.meas;
- $('segdn').disabled=!open||!a.seg;$('segup').disabled=!open||a.seg==null||a.seg>=250;
- $('opr').disabled=!open||a.power==='off'||a.power==='cool';$('pwr').disabled=!open||pulsing;
+ $('segdn').disabled=!open||a.warming||!a.seg;$('segup').disabled=!open||a.warming||a.seg==null||a.seg>=250;
+ $('opr').disabled=!open||a.warming||a.power==='off'||a.power==='cool';$('pwr').disabled=!open||pulsing;
  $('opr').classList.toggle('arm',armed?.id==='opr');$('pwr').classList.toggle('arm',armed?.id==='pwr');
  const f=a.info;$('info').textContent=f?`Serienummer ${f.sn}, buis voor ${f.front}, buis achter ${f.rear}, firmware ${f.fw||'onbekend'}, dekking: ${{0:'amateurbanden',3:'onbeperkt'}[f.cover]||'24/28 MHz uitgeschakeld'}.`:'Nog niet ontvangen.'}
 const change=()=>{if(!dirty){dirty=true;requestAnimationFrame(()=>{dirty=false;render()})}};
@@ -467,9 +490,31 @@ const seg=n=>{if(amp.rf){amp.note='Niet van segment wisselen tijdens het zenden.
 $('segup').onclick=()=>seg(1);$('segdn').onclick=()=>seg(-1);
 $('opr').onclick=()=>{const go=()=>{amp.note='';amp.oper(amp.mode!=='opr')};if(!amp.rf)go();else if(amp.mode==='opr')arm('opr','Er is stuurvermogen. Druk nogmaals om toch naar standby te gaan.',go);else{amp.note='Stop eerst met zenden voor je naar OPERATE gaat.'}render()};
 $('pwr').onclick=()=>{
- if(amp.power==='on')return arm('pwr','Druk nogmaals op ON/OFF om de versterker uit te schakelen.',()=>amp.powerOff());
- if(!demo&&!cfg.rpon){amp.note=amp.power==='?'?'Nog geen status ontvangen van de versterker. ':'';amp.note+='Inschakelen vanaf de pc kan alleen met de RPON-adapter. Heb je die, vink ze dan aan bij Instellingen.';return render()}
- arm('pwr','Druk nogmaals op ON/OFF om de versterker in te schakelen.',()=>{amp.note='';demo?sim.pulse():proc.stdin.write('P '+cfg.pulse+'\n').catch(()=>{})})};
+ if(amp.startAt){amp.note='Er is net een inschakelsignaal gegeven. Wacht op antwoord van de versterker.';return render()}
+ if(amp.power==='on')return arm('pwr','Druk nogmaals op ON/OFF om de versterker uit te schakelen.',()=>{amp.powerOff();mq('turn_off')});
+ const viaMq=cfg.mqtt&&!!desktop?.mqtt;
+ if(!demo&&!cfg.rpon&&!viaMq){amp.note=amp.power==='?'?'Nog geen status ontvangen van de versterker. ':'';amp.note+='Inschakelen vanaf de pc kan met de RPON-adapter (zie Instellingen) of via MQTT en een relais.';return render()}
+ arm('pwr','Druk nogmaals op ON/OFF om de versterker in te schakelen.',()=>{
+  amp.note='';amp.starting();if(demo)return sim.pulse();
+  if(cfg.rpon)proc.stdin.write('P '+cfg.pulse+'\n').catch(()=>{});
+  mq('turn_on')})};
+// --- MQTT, alleen in het Windows-programma
+const mqcfg=()=>({host:cfg.mqhost,port:+cfg.mqport,tls:cfg.mqtls,user:cfg.mquser,topic:cfg.mqtopic});
+const mqlog=t=>{logs.push(new Date().toLocaleTimeString('nl-BE')+' MQTT '+t);if($('logbox').open)drawLog()};
+const mq=async ev=>{if(!cfg.mqtt||!desktop?.mqtt)return;const a=amp;
+ try{await desktop.mqtt.send(mqcfg(),ev);mqlog(cfg.mqtopic+' '+(ev||'detectie'));if(ev&&a)a.note='MQTT-bericht verstuurd.'}
+ catch(e){mqlog('fout: '+e.message);if(ev&&a){if(ev==='turn_on'&&!cfg.rpon)a.quiet=a.startAt=0;a.note='MQTT-bericht niet verstuurd: '+e.message}}
+ render()};
+for(const k of ['mqhost','mqport','mqtopic','mquser'])$(k).value=cfg[k];
+for(const k of ['mqtt','mqtls'])$(k).checked=cfg[k];
+$('mqtt').onchange=e=>{cfg.mqtt=e.target.checked;save();if(cfg.mqtt&&!cfg.mqhost)$('mqout').textContent='Vul de broker in en druk op Bewaar en test.'};
+$('mqsave').onclick=async()=>{const out=t=>$('mqout').textContent=t,port=+$('mqport').value;
+ if(!$('mqhost').value.trim()||!$('mqtopic').value.trim()||!(port>0&&port<65536))return out('Vul de broker, een poort van 1 tot 65535 en het topic in.');
+ for(const k of ['mqhost','mqport','mqtopic','mquser'])cfg[k]=$(k).value.trim();cfg.mqtls=$('mqtls').checked;save();
+ $('mqsave').disabled=true;out('Verbinden…');
+ try{if($('mqpass').value){await desktop.mqtt.password($('mqpass').value);$('mqpass').value='';$('mqpass').placeholder='bewaard'}
+  await desktop.mqtt.send(mqcfg(),'');cfg.mqtt=$('mqtt').checked=true;save();out('Gelukt. De knop is aangemeld bij Home Assistant en MQTT staat aan.')}
+ catch(e){out('Mislukt: '+(e?.message||e))}$('mqsave').disabled=false};
 $('mstart').onclick=()=>{cfg.meas=true;save();amp.measure(cfg.ma,cfg.mb);render()};
 $('mstop').onclick=()=>{cfg.meas=false;save();amp.stop();render()};
 for(const k of ['ma','mb'])$(k).onchange=e=>{cfg[k]=e.target.value;save();if(amp?.meas)amp.measure(cfg.ma,cfg.mb);render()};
@@ -494,7 +539,7 @@ const win=()=>desktop?.window?.setOptions({width:680,height:860,minWidth:380,min
 const icon=()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle='#51443e';g.fillRect(0,0,256,256);g.fillStyle='#c6e83a';g.fillRect(28,112,200,84);
  for(let i=0;i<8;i++){g.fillStyle=i<5?'#35e04e':'#ff4b45';g.fillRect(28+i*25.6,52,20,34)}g.fillStyle='#16240a';g.font='bold 64px sans-serif';g.textAlign='center';g.fillText('2000',128,177);return c.toDataURL('image/png')};
 const intro=t=>{$('intro').hidden=false;$('introtext').textContent=t};
-function startDemo(){demo=true;sim=new Sim(f=>amp.rx(f));started(f=>setTimeout(()=>sim.rx(f),60))}
+function startDemo(){demo=true;sim=new Sim(f=>amp.rx(f));started(f=>setTimeout(()=>sim.rx(f),60));amp.warm=10000}
 setInterval(()=>{if(amp){amp.tick();render()}},100);
 size();
 (async()=>{
@@ -503,7 +548,7 @@ size();
  const d=await w;clearTimeout(t);desktop=d;
  if(d?.fs&&d.childProcess){
   if(shown){sim.end();demo=false;lost();$('intro').hidden=true}
-  d.app.dock.setIcon(icon()).catch(()=>{});await win();await size();
+  d.app.dock.setIcon(icon()).catch(()=>{});await win();await size();$('mqbox').hidden=!d.mqtt;if(cfg.mquser)$('mqpass').placeholder='bewaard';mq('');
   if((await d.permissions.state('full-access').catch(()=>''))==='granted'){if(cfg.auto)connect();else connect('LIST');}
   else say('Druk op OPEN om te verbinden met '+cfg.port+'. Windows-toegang wordt dan een keer gevraagd.');
   return}

@@ -19,12 +19,18 @@
     if (kind === 'data') p.data?.(data);
     else { delete procs[id]; p.close?.(); }
   };
+  const waiting = {};
+  window.__mq = (id, error) => { const [ok, bad] = waiting[id]; delete waiting[id]; error ? bad(Error(error)) : ok(); };
   const no = async () => {};
   const desktop = {
     fs: { mkdir: no, writeFile: no },
     os: { platform: async () => 'win32', homedir: async () => '' },
     permissions: { state: async () => 'granted', manage: no },
     app: { dock: { setIcon: no } },
+    mqtt: {
+      password: s => __mqttpass(s),
+      send: (config, event) => new Promise((ok, bad) => { const id = next++; waiting[id] = [ok, bad]; __mqtt(id, JSON.stringify(config), event); })
+    },
     window: { setOptions: o => __ontop(!!o.alwaysOnTop), place: p => __place(p.width, p.height),
       getBounds: () => __bounds(),
       setBounds: async p => { const b = { ...await __bounds(), ...p }; await __setbounds(b.x, b.y, b.width, b.height); } },
