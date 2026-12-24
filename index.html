@@ -477,7 +477,17 @@ for(const k of ['port','baud','parity','data','stop','pulse'])$(k).onchange=e=>{
 for(const k of ['auto','rpon','ontop'])$(k).onchange=e=>{cfg[k]=e.target.checked;save();if(k==='ontop')win()};
 $('logbox').ontoggle=()=>{drawLog();$('log').scrollTop=1e9};
 $('copy').onclick=()=>navigator.clipboard.writeText(logs.join('\n')).then(()=>{$('copy').textContent='Gekopieerd'},()=>{$('copy').textContent='Kopiëren mislukt'}).then(()=>setTimeout(()=>$('copy').textContent='Kopieer log',1500));
-const size=()=>{document.body.classList.toggle('mini',cfg.mini);$('mini').textContent=cfg.mini?'Groot paneel':'Klein paneel';$('mini').setAttribute('aria-pressed',cfg.mini);desktop?.window?.place(cfg.mini?{width:560,height:600}:{width:680,height:860}).catch(()=>{});render()};
+const size=()=>{document.body.classList.toggle('mini',cfg.mini);$('mini').textContent=cfg.mini?'Groot paneel':'Klein paneel';$('mini').setAttribute('aria-pressed',cfg.mini);render();return restore()};
+// Vensterpositie en de grootte per paneel (groot/klein) onthouden.
+let moving=true,lastPos='';
+const restore=async()=>{const w=desktop?.window,k=cfg.mini?'mini':'full',p=cfg.win;if(!w)return;moving=true;
+ try{if(!p?.[k])await w.place(cfg.mini?{width:560,height:600}:{width:680,height:860});
+  if(p)await w.setBounds({x:p.x,y:p.y,...(p[k]?{width:p[k][0],height:p[k][1]}:{})})}catch{}
+ moving=false};
+const track=async()=>{const w=desktop?.window,mini=cfg.mini;if(moving||!w?.getBounds)return;const b=await w.getBounds().catch(()=>null);
+ if(!b||moving||mini!==cfg.mini||b.x<-30000||!b.width)return;const s=JSON.stringify([b.x,b.y,b.width,b.height,mini]);if(s===lastPos)return;lastPos=s;
+ cfg.win={...cfg.win,x:b.x,y:b.y,[mini?'mini':'full']:[b.width,b.height]};save()};
+setInterval(track,500);
 $('mini').onclick=()=>{cfg.mini=!cfg.mini;save();size()};
 // zelfde opties bij elke start, anders herlaadt het venster
 const win=()=>desktop?.window?.setOptions({width:680,height:860,minWidth:380,minHeight:320,...(cfg.ontop?{alwaysOnTop:true}:{})}).catch(e=>{if(cfg.ontop){cfg.ontop=false;$('ontop').checked=false;save();say('Altijd bovenop is niet toegestaan: '+e.message,true)}});
@@ -493,7 +503,7 @@ size();
  const d=await w;clearTimeout(t);desktop=d;
  if(d?.fs&&d.childProcess){
   if(shown){sim.end();demo=false;lost();$('intro').hidden=true}
-  d.app.dock.setIcon(icon()).catch(()=>{});await win();size();
+  d.app.dock.setIcon(icon()).catch(()=>{});await win();await size();
   if((await d.permissions.state('full-access').catch(()=>''))==='granted'){if(cfg.auto)connect();else connect('LIST');}
   else say('Druk op OPEN om te verbinden met '+cfg.port+'. Windows-toegang wordt dan een keer gevraagd.');
   return}

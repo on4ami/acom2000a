@@ -5,6 +5,8 @@ Bedieningspaneel voor de ACOM 2000A, als zelfstandig Windows-programma (Windows 
 
 De bestanden zijn niet digitaal ondertekend. Windows kan daarom een SmartScreen-waarschuwing tonen.
 
+Nieuw in beta.2: het programma onthoudt de positie van het venster, en de grootte van het grote en het kleine paneel apart.
+
 Testversie: het paneel is in gebruik met een echte 2000A, maar de seriele code in dit zelfstandige programma is nieuw en nog niet met een versterker getest. Begin in STANDBY, zonder stuurvermogen.
 
 **Verbind pin 1 en 9 van de RS232-kabel nooit.** Daar staat 48 V op voor de RCU.

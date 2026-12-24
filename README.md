@@ -19,6 +19,7 @@ De Claude-versie van het paneel werkt met een echte 2000A. De seriele code in he
 - Twee meetwaarden naar keuze uit 20
 - Instelbare COM-poort, baudrate, pariteit, databits en stopbits
 - Klein paneel, venster altijd bovenop, automatisch verbinden
+- Onthoudt de positie en grootte van het venster
 - Communicatielog
 
 Niet ingebouwd: auto-tune, bediening via het netwerk en de koppeling met Logger32 of DXLog.

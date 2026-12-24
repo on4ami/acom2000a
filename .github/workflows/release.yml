@@ -55,6 +55,19 @@ jobs:
           $j = $t | ConvertFrom-Json
           # Zonder COM12 moet het echte programma dat via de seriele code melden.
           if ($j.msg -notmatch '^COM12 bestaat niet' -or $j.lcd -notmatch 'NIET VERBONDEN' -or -not $j.intro) { throw 'onverwachte toestand' }
+          # Positie: bewaren, herstellen, en terug in beeld halen als het scherm weg is.
+          $cfg = "$env:APPDATA\Acom2000AControl\settings.json"
+          if (-not $j.win.full) { throw 'positie niet bewaard' }
+          foreach ($c in @(@(60, 40, 60, 40), @(9000, 5000, -1, -1))) {
+            [IO.File]::WriteAllText($cfg, "{`"win`":{`"x`":$($c[0]),`"y`":$($c[1]),`"full`":[620,500]}}")
+            $p = Start-Process $exe "-selftest $r" -Wait -PassThru
+            $t = Get-Content -Raw $r -Encoding utf8
+            $t
+            $b = ($t | ConvertFrom-Json).win
+            if ($b.full[0] -ne 620 -or $b.full[1] -ne 500) { throw 'grootte niet hersteld' }
+            if ($c[2] -ge 0 -and ($b.x -ne $c[2] -or $b.y -ne $c[3])) { throw 'positie niet hersteld' }
+            if ($c[2] -lt 0 -and ($b.x -gt 4000 -or $b.y -gt 3000)) { throw 'venster buiten beeld' }
+          }
           # Heeft deze machine een COM-poort, open die dan echt en verstuur de eerste berichten.
           $port = [System.IO.Ports.SerialPort]::GetPortNames() | Select-Object -First 1
           if ($port) {

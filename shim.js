@@ -25,7 +25,9 @@
     os: { platform: async () => 'win32', homedir: async () => '' },
     permissions: { state: async () => 'granted', manage: no },
     app: { dock: { setIcon: no } },
-    window: { setOptions: o => __ontop(!!o.alwaysOnTop), place: p => __place(p.width, p.height) },
+    window: { setOptions: o => __ontop(!!o.alwaysOnTop), place: p => __place(p.width, p.height),
+      getBounds: () => __bounds(),
+      setBounds: async p => { const b = { ...await __bounds(), ...p }; await __setbounds(b.x, b.y, b.width, b.height); } },
     childProcess: { spawn(cmd, args) {
       const id = next++, h = procs[id] = {}, v = n => args[args.indexOf(n) + 1];
       __open(id, v('-Port'), +v('-Baud'), v('-Parity'), +v('-Data'), +v('-Stop'));

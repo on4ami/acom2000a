@@ -6,6 +6,7 @@ package main
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"flag"
 	"os"
 	"path/filepath"
@@ -36,12 +37,33 @@ var (
 	getSysDpi     = user32.NewProc("GetDpiForSystem")
 	monitorFrom   = user32.NewProc("MonitorFromWindow")
 	monitorInfo   = user32.NewProc("GetMonitorInfoW")
+	monitorRect   = user32.NewProc("MonitorFromRect")
+	isIconic      = user32.NewProc("IsIconic")
+	isZoomed      = user32.NewProc("IsZoomed")
 	findWindow    = user32.NewProc("FindWindowW")
 	showWindow    = user32.NewProc("ShowWindow")
 	foreground    = user32.NewProc("SetForegroundWindow")
 )
 
 type rect struct{ L, T, R, B int32 }
+
+type bounds struct {
+	X      int32 `json:"x"`
+	Y      int32 `json:"y"`
+	Width  int32 `json:"width"`
+	Height int32 `json:"height"`
+}
+
+// workArea geeft het bruikbare deel van een scherm, zonder taakbalk.
+func workArea(monitor uintptr) rect {
+	mi := struct {
+		size          uint32
+		monitor, work rect
+		flags         uint32
+	}{size: 40}
+	monitorInfo.Call(monitor, uintptr(unsafe.Pointer(&mi)))
+	return mi.work
+}
 
 func utf(s string) *uint16 { p, _ := windows.UTF16PtrFromString(s); return p }
 
@@ -150,16 +172,10 @@ func main() {
 	})
 	w.Bind("__place", func(cw, ch int) {
 		var o, c rect
-		mi := struct {
-			size          uint32
-			monitor, work rect
-			flags         uint32
-		}{size: 40}
 		getWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&o)))
 		getClientRect.Call(hwnd, uintptr(unsafe.Pointer(&c)))
 		m, _, _ := monitorFrom.Call(hwnd, 2)
-		monitorInfo.Call(m, uintptr(unsafe.Pointer(&mi)))
-		a := mi.work
+		a := workArea(m)
 		s := scale
 		if d, _, _ := getDpi.Call(hwnd); d > 0 {
 			s = float64(d) / 96
@@ -170,6 +186,25 @@ func main() {
 		x, y := max(a.L, min(o.L, a.R-ww)), max(a.T, min(o.T, a.B-hh))
 		setWindowPos.Call(hwnd, 0, uintptr(x), uintptr(y), uintptr(ww), uintptr(hh), 0x0004|0x0010)
 	})
+	w.Bind("__bounds", func() (bounds, error) {
+		min, _, _ := isIconic.Call(hwnd)
+		max, _, _ := isZoomed.Call(hwnd)
+		if min != 0 || max != 0 {
+			return bounds{}, errors.New("venster is geminimaliseerd of gemaximaliseerd")
+		}
+		var o rect
+		getWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&o)))
+		return bounds{o.L, o.T, o.R - o.L, o.B - o.T}, nil
+	})
+	w.Bind("__setbounds", func(x, y, ww, hh int32) {
+		// Het dichtstbijzijnde scherm: een losgekoppeld scherm mag het venster niet verbergen.
+		r := rect{x, y, x + ww, y + hh}
+		m, _, _ := monitorRect.Call(uintptr(unsafe.Pointer(&r)), 2)
+		a := workArea(m)
+		ww, hh = min(ww, a.R-a.L), min(hh, a.B-a.T)
+		x, y = max(a.L-8, min(x, a.R-ww+8)), max(a.T, min(y, a.B-hh+8)) // 8: onzichtbare vensterrand
+		setWindowPos.Call(hwnd, 0, uintptr(x), uintptr(y), uintptr(ww), uintptr(hh), 0x0004|0x0010)
+	})
 	w.Bind("__report", func(s string) {
 		os.WriteFile(*selftest, []byte(s), 0o644)
 		w.Terminate()
@@ -177,7 +212,7 @@ func main() {
 	if *selftest != "" {
 		time.AfterFunc(6*time.Second, func() {
 			w.Dispatch(func() {
-				w.Eval(`__report(JSON.stringify({lcd:document.getElementById('lcd').getAttribute('aria-label'),msg:document.getElementById('msg').textContent,intro:document.getElementById('intro').hidden,w:innerWidth,h:innerHeight}))`)
+				w.Eval(`__report(JSON.stringify({lcd:document.getElementById('lcd').getAttribute('aria-label'),msg:document.getElementById('msg').textContent,intro:document.getElementById('intro').hidden,win:JSON.parse(localStorage.getItem("")||"{}").win}))`)
 			})
 		})
 		time.AfterFunc(40*time.Second, func() { os.Exit(2) })
