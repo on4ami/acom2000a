@@ -79,12 +79,10 @@ func mqttRead(r *bufio.Reader) (byte, []byte, error) {
 	return head, body, err
 }
 
-// mqttSend verbindt, vernieuwt de detectie voor Home Assistant en stuurt de gebeurtenis.
-// Een lege gebeurtenis test alleen de verbinding. MQTT 3.1.1, QoS 1. De gebeurtenis wordt
-// nooit bewaard (retain): anders zou een herstart van Home Assistant de knop opnieuw indrukken.
-func mqttSend(c mqttConfig, event string) error {
+// mqttDial verbindt en meldt aan. Met will meldt de broker zelf "offline" als het programma wegvalt.
+func mqttDial(c mqttConfig, will string) (net.Conn, *bufio.Reader, error) {
 	if c.Host == "" || c.Topic == "" || strings.ContainsAny(c.Topic, "+#\x00") {
-		return errors.New("vul een broker en een geldig topic in")
+		return nil, nil, errors.New("vul een broker en een geldig topic in")
 	}
 	d := &net.Dialer{Timeout: 5 * time.Second}
 	addr := net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
@@ -96,15 +94,24 @@ func mqttSend(c mqttConfig, event string) error {
 		conn, err = d.Dial("tcp", addr)
 	}
 	if err != nil {
-		return fmt.Errorf("geen verbinding met %s: %w", addr, err)
+		return nil, nil, fmt.Errorf("geen verbinding met %s: %w", addr, err)
 	}
-	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(5 * time.Second))
 	r := bufio.NewReader(conn)
+	if err := mqttLogin(conn, r, c, will); err != nil {
+		conn.Close()
+		return nil, nil, err
+	}
+	return conn, r, nil
+}
 
+func mqttLogin(conn net.Conn, r *bufio.Reader, c mqttConfig, will string) error {
 	id := make([]byte, 6)
 	rand.Read(id)
 	flags := byte(2) // schone sessie
+	if will != "" {
+		flags |= 0x24 // laatste wil, retained
+	}
 	if c.User != "" {
 		flags |= 0x80
 		if c.pass != "" {
@@ -115,6 +122,10 @@ func mqttSend(c mqttConfig, event string) error {
 	mqttString(&b, "MQTT")
 	b.Write([]byte{4, flags, 0, 30})
 	mqttString(&b, "acom2000a-"+hex.EncodeToString(id))
+	if will != "" {
+		mqttString(&b, will)
+		mqttString(&b, "offline")
+	}
 	if c.User != "" {
 		mqttString(&b, c.User)
 		if c.pass != "" {
@@ -133,12 +144,22 @@ func mqttSend(c mqttConfig, event string) error {
 	}
 	switch body[1] {
 	case 0:
+		return nil
 	case 4, 5:
 		return errors.New("de broker weigert de gebruikersnaam of het wachtwoord")
-	default:
-		return fmt.Errorf("de broker weigert de verbinding (code %d)", body[1])
 	}
+	return fmt.Errorf("de broker weigert de verbinding (code %d)", body[1])
+}
 
+// mqttSend verbindt, vernieuwt de detectie voor Home Assistant en stuurt de gebeurtenis.
+// Een lege gebeurtenis test alleen de verbinding. MQTT 3.1.1, QoS 1. De gebeurtenis wordt
+// nooit bewaard (retain): anders zou een herstart van Home Assistant de knop opnieuw indrukken.
+func mqttSend(c mqttConfig, event string) error {
+	conn, r, err := mqttDial(c, "")
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
 	publish := func(n uint16, topic string, payload []byte, retain byte) error {
 		var b bytes.Buffer
 		mqttString(&b, topic)

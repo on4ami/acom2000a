@@ -104,7 +104,10 @@ pre{margin:0 0 12px;background:#1b1412;color:#d6f07a;padding:10px;height:220px;o
 <label for="mqpass">Wachtwoord<input id="mqpass" type="password" autocomplete="off"></label>
 </div>
 <label class="ck" for="mqtls"><input type="checkbox" id="mqtls"><span>Versleutelde verbinding (TLS, meestal poort 8883)</span></label>
-<button class="flat" id="mqsave">Bewaar en test</button><p id="mqout" role="status"></p>
+<label class="ck" for="mqtele"><input type="checkbox" id="mqtele"><span>Stuur telemetrie: toestand, antenne, vermogen, temperatuur, storingen en metingen</span></label>
+<label class="ck" for="mqall"><input type="checkbox" id="mqall"><span>Alle 20 meetwaarden, om de beurt opgevraagd (een ronde duurt ongeveer 30 seconden). Uit: enkel Metric A en B, die dan ook hier sneller verversen.</span></label>
+<label for="mqint">Telemetrie hoogstens elke<select id="mqint"><option value="1">1 seconde</option><option value="5">5 seconden</option><option value="10">10 seconden</option><option value="30">30 seconden</option></select></label>
+<button class="flat" id="mqsave">Bewaar en test</button><p id="mqout" role="status"></p><p id="mqstate" role="status"></p>
 <p>Home Assistant vindt de knop vanzelf als “ACOM 2000A”. De test stuurt geen ON of OFF. Schakelt Home Assistant de versterker in met een relais, laat RPON dan uit: twee pulsen kunnen hem weer uitschakelen.</p>
 </div></details>
 <details><summary>Versterkergegevens</summary><p id="info">Nog niet ontvangen.</p></details>
@@ -265,10 +268,10 @@ const show=(c,v)=>v==null||!isFinite(v)?'----':v.toFixed(METRICS[c][5])+METRICS[
 class Amp{
  constructor(send,change,log=()=>{},now=()=>Date.now()){
   Object.assign(this,{send,change,log,now,buf:[],q:[],wait:null,addr:0x41,t0:now(),lastRx:0,power:'?',mode:'?',fwd:0,ref:0,u:0,temp:null,
-   seg:null,ant:null,usr:null,band:null,range:null,antUsr:null,warn:0,fault:null,vals:{},meas:null,lastMeas:0,lastAsk:0,stopAt:-1e9,busyUntil:0,offAsked:false,expect:null,note:'',info:null,quiet:0,startAt:0,warm:150000})}
+   seg:null,ant:null,usr:null,band:null,range:null,antUsr:null,warn:0,fault:null,vals:{},meas:null,lastMeas:0,lastAsk:0,stopAt:-1e9,busyUntil:0,offAsked:false,expect:null,note:'',info:null,quiet:0,startAt:0,warm:150000,pk:0,prk:0,all:false,turn:0,turnAt:0,cur:null})}
  // --- ontvangen
  rx(bytes){for(const b of bytes){
-   if(b>=0x80&&b<=0xaf){this.lastRx=this.now();if(b<=0x90){this.fwd=b-0x80;this.alive()}else if(b>=0xa0&&b<=0xa8){this.ref=b-0xa0;this.alive()}continue}
+   if(b>=0x80&&b<=0xaf){this.lastRx=this.now();if(b<=0x90){this.fwd=b-0x80;this.pk=Math.max(this.pk,this.fwd);this.alive()}else if(b>=0xa0&&b<=0xa8){this.ref=b-0xa0;this.prk=Math.max(this.prk,this.ref);this.alive()}continue}
    if(b===0xff){this.buf=[b];continue}
    if(b===0||b===13){if(this.buf.length>2)this.frame(this.buf);this.buf=[];continue}
    if(this.buf.length>250)this.buf=[];
@@ -329,8 +332,16 @@ class Amp{
   if(this.startAt&&n-this.startAt>25000){this.startAt=this.quiet=0;this.note='De versterker reageert niet op het inschakelen.'}
   if(n<this.quiet){const i=this.q.findIndex(q=>q.msg==='0');if(i<0||this.wait)return;this.q=[this.q[i]];this.quiet=0}
   else if(this.quiet){this.quiet=0;this.q=[];this.note='Opwarmen klaar.';this.hello();return}
-  if(this.meas&&n>this.busyUntil&&n-this.lastMeas>900&&n-this.lastAsk>1200&&!this.wait&&!this.q.length&&this.power!=='off'&&this.power!=='cool'){
-   this.lastAsk=n;this.q.push({msg:'M'+this.meas,until:this.meas[0],ms:700})}
+  // Voor de telemetrie: om de beurt het gekozen paar en een ander paar, telkens 1,5 s.
+  let turned=false;
+  if(!this.meas||!this.all)this.cur=null;
+  else if(n-this.turnAt>1500&&!this.wait&&!this.q.length){
+   const rest=Object.keys(METRICS).filter(c=>!this.meas.includes(c)),k=this.turn>>1;
+   this.cur=this.turn&1?rest[2*k]+(rest[2*k+1]||rest[0]):null;this.turn=(this.turn+1)%(2*Math.ceil(rest.length/2));this.turnAt=n;turned=true}
+  if(n-this.lastRx>60000&&n-(this.pingAt||0)>60000&&!this.q.length&&!this.wait){this.pingAt=n;this.q.push({msg:'L',until:'L',ms:900,to:0xff})}
+  const pair=this.cur||this.meas;
+  if(this.meas&&n>this.busyUntil&&(turned||n-this.lastMeas>900&&n-this.lastAsk>1200)&&!this.wait&&!this.q.length&&this.power!=='off'&&this.power!=='cool'){
+   this.lastAsk=n;this.q.push({msg:'M'+pair,until:pair[0],ms:700})}
   if(this.wait||!this.q.length)return;
   const it=this.q.shift(),f=[it.to||this.addr,0x71,...[...it.msg].map(c=>c.charCodeAt(0)),0];
   this.wait={msg:it.msg,until:it.until,end:n+it.ms};this.log('TX',f);this.send(f)}
@@ -378,7 +389,7 @@ class Sim{
 <script>
 {
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const def={port:'COM12',baud:'1200',parity:'N',data:'8',stop:'1',auto:true,ontop:false,rpon:false,pulse:'10',ma:'i',mb:'r',mini:false,meas:true,mqtt:false,mqhost:'',mqport:'1883',mqtopic:'Acomremote',mquser:'',mqtls:false};
+const def={port:'COM12',baud:'1200',parity:'N',data:'8',stop:'1',auto:true,ontop:false,rpon:false,pulse:'10',ma:'i',mb:'r',mini:false,meas:true,mqtt:false,mqhost:'',mqport:'1883',mqtopic:'Acomremote',mquser:'',mqtls:false,mqtele:true,mqall:true,mqint:'5'};
 let cfg={...def};try{cfg={...def,...JSON.parse(localStorage.getItem('acom2000a')||'{}')}}catch{}
 const save=()=>{try{localStorage.setItem('acom2000a',JSON.stringify(cfg))}catch{}};
 // --- opbouw
@@ -505,6 +516,52 @@ const mq=async ev=>{if(!cfg.mqtt||!desktop?.mqtt)return;const a=amp;
  try{await desktop.mqtt.send(mqcfg(),ev);mqlog(cfg.mqtopic+' '+(ev||'detectie'));if(ev&&a)a.note='MQTT-bericht verstuurd.'}
  catch(e){mqlog('fout: '+e.message);if(ev&&a){if(ev==='turn_on'&&!cfg.rpon)a.quiet=a.startAt=0;a.note='MQTT-bericht niet verstuurd: '+e.message}}
  render()};
+// Telemetrie: een JSON-bericht op <topic>/telemetry, elke waarde als entiteit in Home Assistant.
+const KEY={b:'bias_voltage',e:'dc_input_power',f:'drive_power',h:'frequency',i:'forward_power',t:'reflected_power',z:'swr',k:'power_gain',l:'high_voltage',p:'plate_current',s:'plate_rf_voltage',o:'control_grid_current',q:'screen_current',w:'screen_voltage',j:'filament_voltage',m:'filament_current_front',n:'filament_current_rear',r:'mains_voltage',x:'tube_temperature_front',y:'tube_temperature_rear'};
+const CLS={V:'voltage',A:'current',mA:'current',W:'power',kW:'power','°C':'temperature',kHz:'frequency'};
+const wanted=()=>cfg.mqall?Object.keys(METRICS):[cfg.ma,cfg.mb];
+const discovery=()=>{const T=cfg.mqtopic,list=[],
+  add=(kind,key,name,x)=>list.push({t:`homeassistant/${kind}/acom2000a/${key}/config`,p:x?JSON.stringify({name,unique_id:'acom2000a_'+key,state_topic:T+'/telemetry',availability_topic:T+'/status',value_template:kind==='sensor'?`{{ value_json.${key} }}`:`{{ 'ON' if value_json.${key} else 'OFF' }}`,device:{identifiers:['acom2000a'],name:'ACOM 2000A',manufacturer:'ACOM',model:'2000A'},origin:{name:'Acom 2000A Control',support_url:'https://github.com/on4ami/acom2000a'},...x}):''});
+ add('sensor','state','Toestand',{device_class:'enum',options:STATES,icon:'mdi:amplifier'});
+ add('sensor','antenna','Antenne',{icon:'mdi:antenna'});
+ add('sensor','frequency_range','Frequentiesegment',{icon:'mdi:sine-wave'});
+ add('sensor','peak_power','Piekvermogen (balk)',{device_class:'power',unit_of_measurement:'W',state_class:'measurement'});
+ add('sensor','peak_reflected','Gereflecteerd (balk)',{device_class:'power',unit_of_measurement:'W',state_class:'measurement'});
+ add('sensor','exhaust_temperature','Uitlaatlucht',{device_class:'temperature',unit_of_measurement:'°C',state_class:'measurement'});
+ add('sensor','fault','Melding',{icon:'mdi:alert-circle-outline'});
+ add('binary_sensor','transmitting','Zendt',{icon:'mdi:radio-tower'});
+ add('binary_sensor','problem','Storing',{device_class:'problem'});
+ add('binary_sensor','connected','Verbinding met versterker',{device_class:'connectivity'});
+ for(const c in METRICS){const [name,,,,unit,dec]=METRICS[c];add('sensor',KEY[c],name,wanted().includes(c)&&{state_class:'measurement',suggested_display_precision:dec,...(unit?{unit_of_measurement:unit}:{}),...(CLS[unit]?{device_class:CLS[unit]}:{})})}
+ return list};
+const STATES=['off','cooling','switching_on','warming_up','standby','operate','on'];
+const snapshot=()=>{const a=amp,n=Date.now(),live=!!a&&open&&n-a.lastRx<(a.meas&&a.power==='on'&&!a.warming?30000:200000),s={};
+ if(a&&(a.rf||a.pk))a.rfAt=n;
+ s.connected=live;
+ s.state=!live?null:a.startAt?'switching_on':a.warming?'warming_up':a.power==='off'?'off':a.power==='cool'?'cooling':a.mode==='opr'?'operate':a.mode==='stb'?'standby':a.power==='on'?'on':null;
+ s.antenna=live?a.ant:null;s.segment=live?a.seg:null;
+ s.frequency_range=live&&a.range?`${(a.range[0]/1000).toFixed(3)}-${(a.range[1]/1000).toFixed(3)} MHz`:null;
+ s.transmitting=live&&n-(a.rfAt||0)<3000;
+ s.exhaust_temperature=live&&a.temp!=null?a.temp*10:null;
+ s.fault=!live?null:a.fault?`E${a.fault.code} ${a.fault.par}`.trim():a.warn?WARN[a.warn]||'Waarschuwing '+a.warn:'geen';
+ s.problem=live&&!!(a.fault||a.warn);
+ s.peak_power=live?(a.pk?Math.round(+FW[a.pk-1]*1000):0):null;s.peak_reflected=live?(a.prk?RF[a.prk-1]:0):null;
+ for(const c of wanted()){const v=live&&!a.warming&&a.meas?a.vals[c]:null;s[KEY[c]]=v==null||!isFinite(v)?null:+v.toFixed(METRICS[c][5])}
+ return s};
+let teleKey='',teleAt=0,teleLast='',teleFast='';
+const tele=()=>{if(!desktop?.mqtt||demo)return;
+ const on=cfg.mqtele&&!!cfg.mqhost;if(amp)amp.all=on&&cfg.mqall;
+ if(!on){if(teleKey){teleKey='';desktop.mqtt.telemetry(null,[]);$('mqstate').textContent=''}return}
+ const c=mqcfg(),key=JSON.stringify([c,teleRev,wanted()]),n=Date.now(),list=[];
+ if(key!==teleKey){teleKey=key;teleLast='';list.push(...discovery())}
+ const s=snapshot(),fast=JSON.stringify([s.connected,s.state,s.antenna,s.fault,s.transmitting]);
+ if(teleLast===''||fast!==teleFast||n-teleAt>=cfg.mqint*1000-100){const p=JSON.stringify(s);teleFast=fast;teleAt=n;if(amp)amp.pk=amp.fwd,amp.prk=amp.ref;
+  if(p!==teleLast){teleLast=p;list.push({t:c.topic+'/telemetry',p})}}
+ if(list.length)desktop.mqtt.telemetry({...c,rev:teleRev},list)};
+let teleRev=0;
+setInterval(tele,500);
+for(const k of ['mqtele','mqall']){$(k).checked=cfg[k];$(k).onchange=e=>{cfg[k]=e.target.checked;save()}}
+$('mqint').value=cfg.mqint;$('mqint').onchange=e=>{cfg.mqint=e.target.value;save()};
 for(const k of ['mqhost','mqport','mqtopic','mquser'])$(k).value=cfg[k];
 for(const k of ['mqtt','mqtls'])$(k).checked=cfg[k];
 $('mqtt').onchange=e=>{cfg.mqtt=e.target.checked;save();if(cfg.mqtt&&!cfg.mqhost)$('mqout').textContent='Vul de broker in en druk op Bewaar en test.'};
@@ -513,7 +570,7 @@ $('mqsave').onclick=async()=>{const out=t=>$('mqout').textContent=t,port=+$('mqp
  for(const k of ['mqhost','mqport','mqtopic','mquser'])cfg[k]=$(k).value.trim();cfg.mqtls=$('mqtls').checked;save();
  $('mqsave').disabled=true;out('Verbinden…');
  try{if($('mqpass').value){await desktop.mqtt.password($('mqpass').value);$('mqpass').value='';$('mqpass').placeholder='bewaard'}
-  await desktop.mqtt.send(mqcfg(),'');cfg.mqtt=$('mqtt').checked=true;save();out('Gelukt. De knop is aangemeld bij Home Assistant en MQTT staat aan.')}
+  await desktop.mqtt.send(mqcfg(),'');cfg.mqtt=$('mqtt').checked=true;save();teleRev++;out('Gelukt. De knop is aangemeld bij Home Assistant en MQTT staat aan.')}
  catch(e){out('Mislukt: '+(e?.message||e))}$('mqsave').disabled=false};
 $('mstart').onclick=()=>{cfg.meas=true;save();amp.measure(cfg.ma,cfg.mb);render()};
 $('mstop').onclick=()=>{cfg.meas=false;save();amp.stop();render()};
@@ -548,7 +605,7 @@ size();
  const d=await w;clearTimeout(t);desktop=d;
  if(d?.fs&&d.childProcess){
   if(shown){sim.end();demo=false;lost();$('intro').hidden=true}
-  d.app.dock.setIcon(icon()).catch(()=>{});await win();await size();$('mqbox').hidden=!d.mqtt;if(cfg.mquser)$('mqpass').placeholder='bewaard';mq('');
+  d.app.dock.setIcon(icon()).catch(()=>{});await win();await size();$('mqbox').hidden=!d.mqtt;d.mqtt?.onTelemetry(e=>{$('mqstate').textContent=e?'Telemetrie: '+e+'. Nieuwe poging volgt.':'Telemetrie: verbonden.';mqlog('telemetrie: '+(e||'verbonden'))});if(cfg.mquser)$('mqpass').placeholder='bewaard';mq('');
   if((await d.permissions.state('full-access').catch(()=>''))==='granted'){if(cfg.auto)connect();else connect('LIST');}
   else say('Druk op OPEN om te verbinden met '+cfg.port+'. Windows-toegang wordt dan een keer gevraagd.');
   return}

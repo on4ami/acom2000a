@@ -181,6 +181,33 @@ func main() {
 			w.Dispatch(func() { w.Eval("__mq(..." + string(b) + ")") })
 		}()
 	})
+	// Telemetrie: lege instellingen stoppen ze, andere instellingen herstarten ze.
+	var tele *telemetry
+	teleSettings := ""
+	w.Bind("__tele", func(settings string, list []teleMsg) {
+		if settings != teleSettings {
+			teleSettings = settings
+			if old := tele; old != nil {
+				tele = nil
+				go old.close()
+			}
+			var c mqttConfig
+			if settings != "" && json.Unmarshal([]byte(settings), &c) == nil {
+				c.pass = loadSecret(secret)
+				tele = startTelemetry(c, func(err error) {
+					text := ""
+					if err != nil {
+						text = err.Error()
+					}
+					b, _ := json.Marshal(text)
+					w.Dispatch(func() { w.Eval("__ts(" + string(b) + ")") })
+				})
+			}
+		}
+		if tele != nil && len(list) > 0 {
+			tele.set(list)
+		}
+	})
 	w.Bind("__ontop", func(on bool) {
 		after := ^uintptr(1) // HWND_NOTOPMOST
 		if on {
@@ -238,6 +265,9 @@ func main() {
 	w.Init(strings.Replace(shim, "SETTINGS", settings, 1))
 	w.SetHtml(page)
 	w.Run()
+	if tele != nil {
+		tele.close()
+	}
 
 	// Venster gesloten: poorten netjes sluiten, zodat DTR en RTS zeker laag zijn.
 	mu.Lock()

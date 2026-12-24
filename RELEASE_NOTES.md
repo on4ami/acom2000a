@@ -7,6 +7,7 @@ De bestanden zijn niet digitaal ondertekend. Windows kan daarom een SmartScreen-
 
 Nieuw in beta.3:
 - MQTT-bericht op topic `Acomremote` bij de ON/OFF-knop. Home Assistant vindt de knop vanzelf.
+- Telemetrie via MQTT: toestand, antenne, vermogen, temperatuur, storingen en tot 20 meetwaarden als sensoren in Home Assistant.
 - Na het inschakelen stuurt het programma 150 seconden geen commando's, zoals ACOM vraagt.
 - Foute vermelding van 48 V op de RS-232-connector verbeterd.
 

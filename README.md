@@ -48,6 +48,8 @@ Bij elke bevestigde druk op ON/OFF komt op topic `Acomremote`:
 
 of `turn_off`. Het bericht gaat met QoS 1 en zonder retain, zodat een herstart van Home Assistant de knop niet opnieuw indrukt.
 
+Telemetrie komt als JSON (retained) op `Acomremote/telemetry` en verschijnt als sensoren bij hetzelfde apparaat: toestand, antenne, frequentiesegment, piekvermogen, temperatuur, storingen en de meetwaarden van de versterker. `Acomremote/status` is `online` of `offline`. De versterker meet twee waarden tegelijk, dus voor alle 20 vraagt het programma ze om de beurt op (ongeveer 30 seconden per ronde).
+
 Trigger voor een automatisering:
 
 ```yaml

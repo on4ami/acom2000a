@@ -6,6 +6,7 @@ import (
 	"net"
 	"strings"
 	"testing"
+	"time"
 )
 
 type sent struct {
@@ -36,6 +37,10 @@ func broker(t *testing.T, code byte) (mqttConfig, <-chan []sent) {
 				c.Write([]byte{0x20, 2, 0, code})
 			} else if h&0xF0 == 0x30 {
 				n := int(b[0])<<8 | int(b[1])
+				if h&6 == 0 { // QoS 0: geen berichtnummer, geen bevestiging
+					got = append(got, sent{h, string(b[2 : 2+n]), string(b[2+n:])})
+					continue
+				}
 				got = append(got, sent{h, string(b[2 : 2+n]), string(b[4+n:])})
 				c.Write([]byte{0x40, 2, b[2+n], b[3+n]})
 			}
@@ -76,5 +81,32 @@ func TestRefused(t *testing.T) {
 	c, _ := broker(t, 5)
 	if err := mqttSend(c, "turn_on"); err == nil || !strings.Contains(err.Error(), "wachtwoord") {
 		t.Fatal(err)
+	}
+}
+
+func TestTelemetry(t *testing.T) {
+	c, out := broker(t, 0)
+	up := make(chan error, 9)
+	tl := startTelemetry(c, func(err error) { up <- err })
+	tl.set([]teleMsg{{"a/config", "{}"}, {"Acomremote/telemetry", "1"}})
+	if err := <-up; err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	tl.set([]teleMsg{{"Acomremote/telemetry", "2"}})
+	time.Sleep(50 * time.Millisecond)
+	tl.close()
+	g := <-out
+	if !strings.Contains(g[0].payload, "Acomremote/status") {
+		t.Fatal("geen laatste wil")
+	}
+	want := []sent{{0x31, "Acomremote/status", "online"}, {0x31, "a/config", "{}"}, {0x31, "Acomremote/telemetry", "1"}, {0x31, "Acomremote/telemetry", "2"}, {0x31, "Acomremote/status", "offline"}}
+	if len(g) != len(want)+1 {
+		t.Fatalf("%+v", g)
+	}
+	for i, w := range want {
+		if g[i+1] != w {
+			t.Fatalf("%d: %+v", i, g[i+1])
+		}
 	}
 }

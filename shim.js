@@ -21,6 +21,8 @@
   };
   const waiting = {};
   window.__mq = (id, error) => { const [ok, bad] = waiting[id]; delete waiting[id]; error ? bad(Error(error)) : ok(); };
+  let teleState = () => {};
+  window.__ts = error => teleState(error);
   const no = async () => {};
   const desktop = {
     fs: { mkdir: no, writeFile: no },
@@ -29,6 +31,8 @@
     app: { dock: { setIcon: no } },
     mqtt: {
       password: s => __mqttpass(s),
+      telemetry: (config, list) => __tele(config ? JSON.stringify(config) : '', list),
+      onTelemetry: f => { teleState = f; },
       send: (config, event) => new Promise((ok, bad) => { const id = next++; waiting[id] = [ok, bad]; __mqtt(id, JSON.stringify(config), event); })
     },
     window: { setOptions: o => __ontop(!!o.alwaysOnTop), place: p => __place(p.width, p.height),
