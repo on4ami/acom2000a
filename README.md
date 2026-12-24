@@ -4,6 +4,10 @@ Control Acom 2000A
 
 Bedieningspaneel voor de ACOM 2000A eindversterker via een COM-poort, in de stijl van ACOM Director. Bedoeld voor Windows 11.
 
+**[Lees de handleiding](docs/HANDLEIDING.md)**
+
+![Het paneel](docs/paneel.png)
+
 ## Installeren
 
 Download `Acom2000AControl-Setup.exe` bij [Releases](https://github.com/on4ami/acom2000a/releases). Werkt op Windows 11 (64-bit), zonder beheerdersrechten. Het programma is niet digitaal ondertekend, dus Windows kan een SmartScreen-waarschuwing tonen.
@@ -68,9 +72,9 @@ Het wachtwoord wordt versleuteld bewaard (Windows DPAPI). Deze functie zit allee
 
 Zonder Remote Power-On adapter (RPON): enkel 2 naar 3, 3 naar 2 en 5 naar 5.
 
-**Verbind pin 1 en 9 nooit.** Daar staat een voedingsspanning op, volgens ACOM's schema ongeveer +18 en -18 V. Dat kan de COM-poort beschadigen.
+**Verbind pin 1 en 9 van de RS-232-connector nooit.** Daar staat een voedingsspanning op, volgens ACOM's schema ongeveer +18 en -18 V. Dat kan de COM-poort beschadigen.
 
-Inschakelen vanaf de pc werkt alleen met de RPON-adapter.
+Inschakelen vanaf de pc werkt met de RPON-adapter of met een relais via MQTT, zie de [handleiding](docs/HANDLEIDING.md#7-inschakelen-vanaf-de-pc).
 
 ## Bronnen
 
