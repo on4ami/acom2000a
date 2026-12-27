@@ -455,7 +455,7 @@ function render(){
   else if(armed)m=armed.text;
   else if(pulsing)m='Inschakelpuls wordt gegeven…';
   else if(a.warming)m=(a.startAt?'Inschakelsignaal gegeven, wachten op de versterker.':'De versterker warmt op.')+' De app stuurt nu even geen commando’s, zoals ACOM vraagt.'+(a.note&&a.note!=='Hoogspanning ingeschakeld.'?' '+a.note:'');
-  else if(a.helloAt)m='Eerst even luisteren of de versterker aan het opstarten is…';
+  else if(a.helloAt)m=(a.note?a.note+' ':'')+'Eerst even luisteren of de versterker aan het opstarten is…';
   else if(a.silent)m=(a.note?a.note+' ':'')+'De versterker antwoordt niet, dus waarschijnlijk staat hij uit. Staat hij toch aan, controleer dan de kabel (2 naar 3, 3 naar 2, 5 naar 5) en de COM-poort.'
   else if(a.busyUntil>Date.now())m='De RCU staat zelf in MEASURE. Verlaat dat menu op de RCU, dan kan de pc weer meten.';
   else if(a.note)m=a.note}
