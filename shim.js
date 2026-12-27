@@ -23,6 +23,9 @@
   window.__mq = (id, error) => { const [ok, bad] = waiting[id]; delete waiting[id]; error ? bad(Error(error)) : ok(); };
   let teleState = () => {};
   window.__ts = error => teleState(error);
+  let radio = {};
+  window.__fm = (name, value) => radio.value?.(name, value);
+  window.__fs = error => radio.state?.(error);
   const no = async () => {};
   const desktop = {
     fs: { mkdir: no, writeFile: no },
@@ -34,6 +37,7 @@
       password: s => __mqttpass(s),
       telemetry: (config, list) => __tele(config ? JSON.stringify(config) : '', list),
       onTelemetry: f => { teleState = f; },
+      follow: (config, base, handlers) => { if (handlers) radio = handlers; return __follow(config ? JSON.stringify(config) : '', base || ''); },
       send: (config, event) => new Promise((ok, bad) => { const id = next++; waiting[id] = [ok, bad]; __mqtt(id, JSON.stringify(config), event); })
     },
     window: { setOptions: o => __ontop(!!o.alwaysOnTop), place: p => __place(p.width, p.height),

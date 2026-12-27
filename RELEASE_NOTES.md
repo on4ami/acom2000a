@@ -5,6 +5,9 @@ Bedieningspaneel voor de ACOM 2000A, als zelfstandig Windows-programma (Windows 
 
 De bestanden zijn niet digitaal ondertekend. Windows kan daarom een SmartScreen-waarschuwing tonen.
 
+Nieuw in beta.6:
+- Het segment vooraf kiezen volgens de TX-VFO van de radio, met de frequentie die een OmniRig-brug via MQTT stuurt. Aan te zetten bij MQTT en Home Assistant.
+
 Nieuw in beta.5:
 - Het paneel toont het frequentiebereik in plaats van alleen het segmentnummer. Home Assistant krijgt het ook.
 - Snellere uitlezing: metric A en B krijgen altijd voorrang op de andere meetwaarden. Tijdens het zenden krijgt MQTT elke seconde een bericht.

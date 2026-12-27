@@ -109,8 +109,13 @@ pre{margin:0 0 12px;background:#1b1412;color:#d6f07a;padding:10px;height:220px;o
 </div>
 <label class="ck" for="mqtls"><input type="checkbox" id="mqtls"><span>Versleutelde verbinding (TLS, meestal poort 8883)</span></label>
 <label class="ck" for="mqtele"><input type="checkbox" id="mqtele"><span>Stuur telemetrie: toestand, antenne, vermogen, temperatuur, storingen en metingen</span></label>
-<label class="ck" for="mqall"><input type="checkbox" id="mqall"><span>Alle 20 meetwaarden, om de beurt opgevraagd (een ronde duurt ongeveer 30 seconden). Uit: enkel Metric A en B, die dan ook hier sneller verversen.</span></label>
+<label class="ck" for="mqall"><input type="checkbox" id="mqall"><span>Alle 20 meetwaarden, om de beurt opgevraagd (een ronde duurt 20 tot 25 seconden). Uit: enkel Metric A en B.</span></label>
 <label for="mqint">Telemetrie hoogstens elke<select id="mqint"><option value="1">1 seconde</option><option value="5">5 seconden</option><option value="10">10 seconden</option><option value="30">30 seconden</option></select></label>
+<label class="ck" for="fol"><input type="checkbox" id="fol"><span>Kies het segment vooraf volgens de TX-VFO van de radio (OmniRig via MQTT)</span></label>
+<div class="four">
+<label for="foltopic">Topic van de radio<input id="foltopic" autocomplete="off" spellcheck="false" placeholder="radio/mijnradio"></label>
+<label for="folvfo">TX-VFO<select id="folvfo"><option value="auto">Automatisch</option><option value="A">Altijd VFO A</option><option value="B">Altijd VFO B</option></select></label>
+</div><p id="folstate" role="status"></p>
 <button class="flat" id="mqsave">Bewaar en test</button><p id="mqout" role="status"></p><p id="mqstate" role="status"></p>
 <p>Home Assistant vindt de knop vanzelf als “ACOM 2000A”. De test stuurt geen ON of OFF. Schakelt Home Assistant de versterker in met een relais, laat RPON dan uit: twee pulsen kunnen hem weer uitschakelen.</p>
 </div></details>
@@ -418,7 +423,7 @@ class Sim{
 <script>
 {
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const def={port:'COM12',baud:'1200',parity:'N',data:'8',stop:'1',auto:true,ontop:false,rpon:false,pulse:'10',ma:'i',mb:'r',mini:false,meas:true,mqtt:false,mqhost:'',mqport:'1883',mqtopic:'Acomremote',mquser:'',mqtls:false,mqtele:true,mqall:true,mqint:'5'};
+const def={port:'COM12',baud:'1200',parity:'N',data:'8',stop:'1',auto:true,ontop:false,rpon:false,pulse:'10',ma:'i',mb:'r',mini:false,meas:true,mqtt:false,mqhost:'',mqport:'1883',mqtopic:'Acomremote',mquser:'',mqtls:false,mqtele:true,mqall:true,mqint:'5',fol:false,foltopic:'',folvfo:'auto'};
 let cfg={...def};try{cfg={...def,...JSON.parse(localStorage.getItem('acom2000a')||'{}')}}catch{}
 const save=()=>{try{localStorage.setItem('acom2000a',JSON.stringify(cfg))}catch{}};
 // --- opbouw
@@ -447,7 +452,7 @@ const lcd=lines=>{const cv=$('lcd'),w=cv.clientWidth,dpr=devicePixelRatio||1,key
  cv.setAttribute('aria-label',lines.join('; ').replace(/\x01/g,''))};
 new ResizeObserver(()=>render()).observe($('lcd'));
 // --- toestand
-let amp=null,sim=null,proc=null,desktop=null,open=false,demo=false,status='Niet verbonden.',bad=false,armed=null,pulsing=false,want=false,retry=0,dirty=false,logs=[];
+let amp=null,sim=null,proc=null,desktop=null,open=false,demo=false,status='Niet verbonden.',bad=false,armed=null,pulsing=false,want=false,retry=0,dirty=false,logs=[],folNow='';
 const WARN=['','Stop met zenden (stop drive power).','Stuurvermogen te hoog.','Gebruikersinstellingen verloren gegaan.','Batterijwaarschuwing.'];
 const log=(dir,f)=>{const t=new Date().toLocaleTimeString('nl-BE'),a=f.map(b=>b>31&&b<127?String.fromCharCode(b):'<'+b.toString(16).padStart(2,'0')+'>').join('');logs.push(`${t} ${dir} ${a}`);if(logs.length>400)logs.splice(0,100);if($('logbox').open)drawLog()};
 const drawLog=()=>{const p=$('log'),end=p.scrollHeight-p.scrollTop-p.clientHeight<30;p.textContent=logs.join('\n');if(end)p.scrollTop=1e9};
@@ -482,7 +487,7 @@ function render(){
  for(const e of $('ants').children){const i=+e.dataset.a;e.disabled=!open||a.warming||!!a.helloAt;e.classList.toggle('sel',open&&a.ant===i);e.title=a.antUsr?(a.antUsr[i]?'Eigen afstemming (USR)':'Standaardafstemming (DEF)'):''}
  $('open').disabled=open||want||demo;$('close').disabled=!open&&!want||demo;$('mstart').disabled=!open||!!a.meas;$('mstop').disabled=!open||!a.meas;
  $('segdn').disabled=!open||a.warming||!a.seg;$('segup').disabled=!open||a.warming||a.seg==null||a.seg>=SEGMAX;
- const segok=open&&!a.warming&&!a.helloAt&&a.seg!=null,band=a.range&&!a.silent&&bandOf(a.range);$('fgo').disabled=!segok;$('fseg').textContent=open&&!a.silent&&a.seg!=null?'Nu segment '+a.seg:'';
+ const segok=open&&!a.warming&&!a.helloAt&&a.seg!=null,band=a.range&&!a.silent&&bandOf(a.range);$('fgo').disabled=!segok;$('fseg').textContent=open&&!a.silent&&a.seg!=null?'Nu segment '+a.seg+folNow:'';
  if(open&&band&&cfg.bands?.[band]!==a.seg){cfg.bands={...cfg.bands,[band]:a.seg};save()}
  for(const e of $('bands').children){e.disabled=!segok;e.classList.toggle('sel',!!open&&e.dataset.b===band)}
  $('opr').disabled=!open||a.warming||!!a.helloAt||a.power==='off'||a.power==='cool';$('pwr').disabled=!open||pulsing;
@@ -599,6 +604,28 @@ const tele=()=>{if(!desktop?.mqtt||demo)return;
   if(p!==teleLast){teleLast=p;list.push({t:c.topic+'/telemetry',p})}}
  if(list.length)desktop.mqtt.telemetry({...c,rev:teleRev},list)};
 let teleRev=0;
+// Radio volgen. Alleen een nieuwe frequentie van de radio wisselt het segment: kiest de versterker zelf of de
+// gebruiker daarna een ander, dan blijft dat staan. Pas na 0,7 s zonder verandering, en nooit tijdens het zenden.
+let fol={},folKey='',folErr=null;
+const folTx=()=>cfg.folvfo!=='auto'?cfg.folvfo:/^(vfo-?)?b$/i.test(fol.tx_vfo||'')?'B':'A';
+const folStart=()=>{if(!desktop?.mqtt?.follow)return;const on=cfg.fol&&!!cfg.mqhost&&!!cfg.foltopic,key=on?JSON.stringify([mqcfg(),teleRev,cfg.foltopic]):'';
+ if(key===folKey)return;folKey=key;fol={};folErr=null;
+ desktop.mqtt.follow(on?{...mqcfg(),rev:teleRev}:null,cfg.foltopic,{value:(k,v)=>{if(fol[k]!==v){fol[k]=v;fol.at=Date.now()}},state:e=>{folErr=e}})};
+const follow=()=>{folStart();const out=t=>{if($('folstate').textContent!==t)$('folstate').textContent=t};folNow='';
+ if(!cfg.fol)return out('');
+ if(!cfg.mqhost||!cfg.foltopic)return out('Vul de broker en het topic van de radio in.');
+ if(folErr)return out('Radio volgen: '+folErr);
+ const v=folTx(),hz=+fol[v==='A'?'vfoa/frequency':'vfob/frequency'],n=hz>=1.8e6?segOf(hz/1000):null;
+ if(fol.status==='offline')return out('De radio is offline.');
+ if(!hz)return out(folErr===null?'Verbinden…':`Nog geen frequentie van VFO ${v} ontvangen.`);
+ const f=(hz/1000).toFixed(1).replace('.',',')+' kHz';
+ out(`TX op VFO ${v}, ${f}: `+(n==null?'buiten het bereik van de versterker.':`segment ${n}.`)+(cfg.folvfo==='auto'&&!fol.tx_vfo?' De radio meldt niet welke VFO zendt, daarom geldt VFO A.':''));
+ if(n==null)return;folNow=`, volgt VFO ${v} op ${f}`;
+ const a=amp;if(!a||!open||demo||a.silent||a.warming||a.helloAt||a.power!=='on'||a.seg==null||a.rf||a.expect||Date.now()-a.txAt<1500||Date.now()-fol.at<700)return;
+ if(a.folSeg===n)return;a.folSeg=n;if(a.seg!==n){a.note=`Segment gekozen volgens VFO ${v}, ${f}.`;a.toSegment(n)}};
+setInterval(follow,200);
+$('fol').checked=cfg.fol;$('fol').onchange=e=>{cfg.fol=e.target.checked;save()};
+for(const k of ['foltopic','folvfo']){$(k).value=cfg[k];$(k).onchange=e=>{cfg[k]=e.target.value.trim();if(amp)amp.folSeg=null;save()}}
 setInterval(tele,500);
 for(const k of ['mqtele','mqall']){$(k).checked=cfg[k];$(k).onchange=e=>{cfg[k]=e.target.checked;save()}}
 $('mqint').value=cfg.mqint;$('mqint').onchange=e=>{cfg.mqint=e.target.value;save()};

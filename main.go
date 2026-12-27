@@ -211,6 +211,35 @@ func main() {
 			tele.set(list)
 		}
 	})
+	// Radio volgen: zelfde werkwijze als de telemetrie.
+	var follow *follower
+	followSettings := ""
+	w.Bind("__follow", func(settings, base string) {
+		if settings+"\n"+base == followSettings {
+			return
+		}
+		followSettings = settings + "\n" + base
+		if follow != nil {
+			follow.close()
+			follow = nil
+		}
+		var c mqttConfig
+		if settings == "" || json.Unmarshal([]byte(settings), &c) != nil {
+			return
+		}
+		c.pass = loadSecret(secret)
+		eval := func(fn string, args ...string) {
+			b, _ := json.Marshal(args)
+			w.Dispatch(func() { w.Eval(fn + "(..." + string(b) + ")") })
+		}
+		follow = startFollower(c, base, func(name, value string) { eval("__fm", name, value) }, func(err error) {
+			text := ""
+			if err != nil {
+				text = err.Error()
+			}
+			eval("__fs", text)
+		})
+	})
 	w.Bind("__ontop", func(on bool) {
 		after := ^uintptr(1) // HWND_NOTOPMOST
 		if on {

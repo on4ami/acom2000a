@@ -176,6 +176,25 @@ De sensoren tonen toestand, antenne, frequentiesegment, piekvermogen, temperatuu
 | `standby` / `operate` | Klaar / in gebruik |
 | `on` | Aan, stand nog niet bekend |
 
+### Segment volgens de radio
+
+Publiceert een ander programma, zoals een OmniRig-brug, de frequentie van je radio via MQTT, dan kan het segment al klaarstaan voor je zendt.
+
+1. Vul de broker in zoals hierboven.
+2. Vink **Kies het segment vooraf volgens de TX-VFO van de radio** aan.
+3. Vul het topic van de radio in, bijvoorbeeld `radio/mijnradio`.
+4. Kies de TX-VFO: **Automatisch**, **Altijd VFO A** of **Altijd VFO B**.
+
+| Topic | Inhoud |
+|---|---|
+| `radio/mijnradio/vfoa/frequency` | Frequentie van VFO A in Hz |
+| `radio/mijnradio/vfob/frequency` | Frequentie van VFO B in Hz |
+| `radio/mijnradio/tx_vfo` | `A` of `B`, nodig voor **Automatisch** bij split. Ontbreekt dit, dan geldt VFO A |
+| `radio/mijnradio/status` | Bij `offline` wisselt het programma niet |
+
+- Het programma wisselt pas als de frequentie 0,7 seconde stilstaat, en nooit tijdens het zenden of opwarmen.
+- Kies je daarna zelf een ander segment, of doet de versterker dat, dan blijft dat staan tot de radio naar een ander segment gaat.
+
 ### Voorbeeld: inschakelen met een ESPHome-relais
 
 Dit voorbeeld gebruikt een D1 mini met een relay shield op D1. Voeg het toe aan de ESPHome-configuratie van je eigen toestel:

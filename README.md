@@ -21,6 +21,7 @@ De Claude-versie van het paneel werkt met een echte 2000A. De seriele code in he
 - LCD, vermogensbalken en meldlampen
 - Antenne 0 tot 9, OPR/STB en ON/OFF
 - Frequentiesegment kiezen met een bandknop, een frequentie of op en neer
+- Segment vooraf laten kiezen volgens de TX-VFO van de radio, via MQTT
 - Twee meetwaarden naar keuze uit 20
 - Instelbare COM-poort, baudrate, pariteit, databits en stopbits
 - Klein paneel, venster altijd bovenop, automatisch verbinden
