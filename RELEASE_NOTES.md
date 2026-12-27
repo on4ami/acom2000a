@@ -7,6 +7,7 @@ De bestanden zijn niet digitaal ondertekend. Windows kan daarom een SmartScreen-
 
 Nieuw in beta.5:
 - Het paneel toont het frequentiebereik in plaats van alleen het segmentnummer. Home Assistant krijgt het ook.
+- Snellere uitlezing: metric A en B krijgen altijd voorrang op de andere meetwaarden. Tijdens het zenden krijgt MQTT elke seconde een bericht.
 - Bandknoppen van 160 tot 10 m. Elke knop gaat naar het laatst gebruikte segment van die band.
 - Een segment kiezen door een frequentie in te typen, bijvoorbeeld `14050` of `14.050`.
 

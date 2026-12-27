@@ -280,7 +280,7 @@ const show=(c,v)=>v==null||!isFinite(v)?'----':v.toFixed(METRICS[c][5])+METRICS[
 class Amp{
  constructor(send,change,log=()=>{},now=()=>Date.now()){
   Object.assign(this,{send,change,log,now,buf:[],q:[],wait:null,addr:0x41,t0:now(),lastRx:0,power:'?',mode:'?',fwd:0,ref:0,u:0,temp:null,
-   seg:null,ant:null,usr:null,band:null,range:null,antUsr:null,warn:0,fault:null,vals:{},meas:null,lastMeas:0,lastAsk:0,stopAt:-1e9,busyUntil:0,offAsked:false,expect:null,note:'',info:null,quiet:0,startAt:0,warm:150000,pk:0,prk:0,all:false,turn:0,turnAt:0,cur:null,miss:0,silent:false,helloAt:0})}
+   seg:null,ant:null,usr:null,band:null,range:null,antUsr:null,warn:0,fault:null,vals:{},meas:null,lastMeas:0,lastAsk:0,stopAt:-1e9,busyUntil:0,offAsked:false,expect:null,note:'',info:null,quiet:0,startAt:0,warm:150000,pk:0,prk:0,all:false,turn:0,turnAt:0,cur:null,miss:0,silent:false,helloAt:0,txAt:-1e9})}
  // --- ontvangen
  rx(bytes){for(const b of bytes){
    if(b>=0x80&&b<=0xaf){this.lastRx=this.now();this.heard();if(b<=0x90){this.fwd=b-0x80;this.pk=Math.max(this.pk,this.fwd);this.alive()}else if(b>=0xa0&&b<=0xa8){this.ref=b-0xa0;this.prk=Math.max(this.prk,this.ref);this.alive()}continue}
@@ -355,15 +355,20 @@ class Amp{
   if(this.quiet){this.quiet=0;this.q=[];this.helloAt=0;this.note='Opwarmen klaar.';this.hello();return}
   if(this.silent)return;
   if(this.helloAt){this.helloAt=0;this.q=[];this.hello();return}
-  // Voor de telemetrie: om de beurt het gekozen paar en een ander paar, telkens 1,5 s.
-  let turned=false;
+  // Metric A en B krijgen altijd voorrang. Voor de telemetrie komt er om de 2 s een vraag tussen naar twee
+  // andere waarden; na het antwoord volgen meteen A en B weer. Tijdens het zenden zijn dat alleen waarden
+  // die dan veranderen, en vraagt de pc A en B opnieuw zodra ze 350 ms uitblijven.
+  let turned=false;if(this.rf)this.txAt=n;
+  const tx=n-this.txAt<1500,gap=tx?350:700;
   if(!this.meas||!this.all)this.cur=null;
-  else if(n-this.turnAt>1500&&!this.wait&&!this.q.length){
-   const rest=Object.keys(METRICS).filter(c=>!this.meas.includes(c)),k=this.turn>>1;
-   this.cur=this.turn&1?rest[2*k]+(rest[2*k+1]||rest[0]):null;this.turn=(this.turn+1)%(2*Math.ceil(rest.length/2));this.turnAt=n;turned=true}
+  else if(!this.wait&&!this.q.length&&(this.cur||n-this.turnAt>2000)){
+   const rest=(tx?[...'itzphefkslqo']:Object.keys(METRICS)).filter(c=>!this.meas.includes(c));
+   if(this.cur)this.cur=null;
+   else{const k=2*(this.turn%Math.ceil(rest.length/2));this.turn++;this.cur=rest[k]+(rest[k+1]||rest[0])}
+   this.turnAt=n;turned=true}
   if(n-this.lastRx>60000&&n-(this.pingAt||0)>60000&&!this.q.length&&!this.wait){this.pingAt=n;this.q.push({msg:'L',until:'L',ms:900,to:0xff})}
   const pair=this.cur||this.meas;
-  if(this.meas&&n>this.busyUntil&&(turned||n-this.lastMeas>900&&n-this.lastAsk>1200)&&!this.wait&&!this.q.length&&this.power!=='off'&&this.power!=='cool'){
+  if(this.meas&&n>this.busyUntil&&(turned||n-this.lastMeas>gap&&n-this.lastAsk>gap)&&!this.wait&&!this.q.length&&this.power!=='off'&&this.power!=='cool'){
    this.lastAsk=n;this.q.push({msg:'M'+pair,until:pair[0],ms:700})}
   if(this.wait||!this.q.length)return;
   this.transmit(this.q.shift())}
@@ -590,7 +595,7 @@ const tele=()=>{if(!desktop?.mqtt||demo)return;
  const c=mqcfg(),key=JSON.stringify([c,teleRev,wanted()]),n=Date.now(),list=[];
  if(key!==teleKey){teleKey=key;teleLast='';list.push(...discovery())}
  const s=snapshot(),fast=JSON.stringify([s.connected,s.state,s.antenna,s.fault,s.transmitting]);
- if(teleLast===''||fast!==teleFast||n-teleAt>=cfg.mqint*1000-100){const p=JSON.stringify(s);teleFast=fast;teleAt=n;if(amp)amp.pk=amp.fwd,amp.prk=amp.ref;
+ if(teleLast===''||fast!==teleFast||n-teleAt>=(s.transmitting?1:cfg.mqint)*1000-100){const p=JSON.stringify(s);teleFast=fast;teleAt=n;if(amp)amp.pk=amp.fwd,amp.prk=amp.ref;
   if(p!==teleLast){teleLast=p;list.push({t:c.topic+'/telemetry',p})}}
  if(list.length)desktop.mqtt.telemetry({...c,rev:teleRev},list)};
 let teleRev=0;

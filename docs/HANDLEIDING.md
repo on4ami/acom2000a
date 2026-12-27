@@ -165,7 +165,7 @@ In Home Assistant heb je de MQTT-integratie nodig, met automatische detectie aan
 
 ### Telemetrie
 
-De sensoren tonen toestand, antenne, frequentiesegment, piekvermogen, temperatuur, storingen en de metingen. Met **Alle 20 meetwaarden** vraagt het programma ze om de beurt op, in ongeveer 30 seconden per ronde. Metric A en B verversen dan ook in het programma trager.
+De sensoren tonen toestand, antenne, frequentiesegment, piekvermogen, temperatuur, storingen en de metingen. Met **Alle 20 meetwaarden** vraagt het programma ze om de beurt op, in ongeveer 20 tot 25 seconden per ronde. Metric A en B krijgen altijd voorrang. Kies daar dus wat je het snelst wilt zien, bijvoorbeeld Forward Power en SWR. Tijdens het zenden gaat er elke seconde een MQTT-bericht uit, wat het ingestelde interval ook is.
 
 | Toestand | Betekenis |
 |---|---|
