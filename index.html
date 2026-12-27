@@ -56,7 +56,7 @@ header{display:flex;align-items:center;gap:12px;margin-bottom:12px}header h1{fle
 .cap.pw{background:radial-gradient(circle at 50% 25%,#e2403a,#b3221d 70%)}.cap.arm{outline:4px solid var(--amber)}
 #ants{display:grid;grid-template-columns:repeat(10,54px);justify-content:space-between;gap:10px 4px}
 @media(max-width:620px){#ants{grid-template-columns:repeat(5,54px)}}
-#ants{margin-bottom:16px}#bands{display:flex;flex-wrap:wrap;gap:10px 14px}
+#ants{margin-bottom:16px}#antset{border:0;margin:0;padding:0;min-width:0}#antset legend{padding:0 0 8px}#antck{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:10px}#antset p{margin:10px 0 0}#bands{display:flex;flex-wrap:wrap;gap:10px 14px}
 #fform{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:12px 0 4px}#fform input{font:inherit;font-size:16px;width:110px;min-height:44px;background:#fff;color:#1b1412;color-scheme:light;border:0;border-radius:6px;padding:0 9px}#fseg{color:var(--soft)}
 .ctl{display:flex;flex-wrap:wrap;gap:16px 26px;margin-top:18px;align-items:flex-start}.ctl .row{display:flex;gap:9px}
 .ctl .m{flex:1 1 170px}select{width:100%;min-height:44px;font-size:16px;background:#fff;color:#1b1412;color-scheme:light;border:0;border-radius:6px;padding:0 9px}
@@ -93,6 +93,7 @@ pre{margin:0 0 12px;background:#1b1412;color:#d6f07a;padding:10px;height:220px;o
 </div>
 <p>De 2000A werkt met 1200 baud, geen pariteit, 8 databits en 1 stopbit.</p>
 <label class="ck" for="auto"><input type="checkbox" id="auto"><span>Automatisch verbinden bij het starten</span></label>
+<fieldset id="antset"><legend>Antennes op het paneel</legend><div id="antck"></div><p>Haal het vinkje weg bij een antenne die je niet gebruikt. Is die op de versterker toch gekozen, dan blijft de knop zichtbaar.</p></fieldset>
 <label class="ck" for="ontop"><input type="checkbox" id="ontop"><span>Venster altijd bovenop</span></label>
 <label class="ck" for="rpon"><input type="checkbox" id="rpon"><span>Ik heb de Remote Power-On adapter (RPON). Alleen dan kan de versterker vanaf de pc ingeschakeld worden, met een puls op DTR en RTS.</span></label>
 <label for="pulse">Duur van de inschakelpuls<select id="pulse"><option value="3">3 seconden</option><option value="5">5 seconden</option><option value="10">10 seconden</option></select></label>
@@ -271,7 +272,7 @@ const METRICS={
  l:['High Voltage','HV',1,x=>x*16,'V',0],p:['Plate Current','IP',1,x=>x*10,'mA',0],s:['Plate RF Voltage','UP-RF',1,x=>x*12,'V',0],
  o:['Control Grid Current','IG1',1,x=>x/10,'mA',1],q:['Screen Current','IG2',1,x=>x,'mA',0],w:['Screen Voltage','UG2',1,x=>x*2,'V',0],
  j:['Filament Voltage','UF',1,x=>x/16,'V',1],m:['IF Front Tube','IF-FRONT',1,x=>x/16,'A',1],n:['IF Rear Tube','IF-REAR',1,x=>x/16,'A',1],
- r:['Mains Voltage','MAINS',1,x=>x*10/8,'V',0],x:['Temp Front Tube','T-FRONT',1,x=>(x-136)*2,'°C',0],y:['Temp Rear Tube','T-REAR',1,x=>(x-136)*2,'°C',0]};
+ r:['Mains Voltage','MAINS',1,x=>x*10/8,'V',0],x:['Temp Front Tube','T-FRONT',1,x=>x?(x-136)*2:NaN,'°C',0],y:['Temp Rear Tube','T-REAR',1,x=>x?(x-136)*2:NaN,'°C',0]};
 // Frequentiesegmenten: [eerste segment, ondergrens in kHz, breedte in kHz]. Nagemeten op een echte 2000A
 // op 160, 80, 15, 12 en 10 m. Er zijn er 250; het laatste loopt van 29800 tot 30000 kHz.
 const SEGS=[[0,1750,25],[16,2150,50],[73,5000,100],[173,15000,150],[219,21900,200],[222,22500,250],[238,26500,300]],SEGMAX=249;
@@ -423,7 +424,7 @@ class Sim{
 <script>
 {
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const def={port:'COM12',baud:'1200',parity:'N',data:'8',stop:'1',auto:true,ontop:false,rpon:false,pulse:'10',ma:'i',mb:'r',mini:false,meas:true,mqtt:false,mqhost:'',mqport:'1883',mqtopic:'Acomremote',mquser:'',mqtls:false,mqtele:true,mqall:true,mqint:'5',fol:false,foltopic:'',folvfo:'auto'};
+const def={port:'COM12',baud:'1200',parity:'N',data:'8',stop:'1',auto:true,ontop:false,rpon:false,pulse:'10',ma:'i',mb:'r',mini:false,meas:true,mqtt:false,mqhost:'',mqport:'1883',mqtopic:'Acomremote',mquser:'',mqtls:false,mqtele:true,mqall:true,mqint:'5',fol:false,foltopic:'',folvfo:'auto',noant:[]};
 let cfg={...def};try{cfg={...def,...JSON.parse(localStorage.getItem('acom2000a')||'{}')}}catch{}
 const save=()=>{try{localStorage.setItem('acom2000a',JSON.stringify(cfg))}catch{}};
 // --- opbouw
@@ -432,6 +433,8 @@ $('fwd').innerHTML=FW.map((v,i)=>`<span class="${i>10?'r':''}"><i></i>${v.replac
 $('ref').innerHTML=RF.map((v,i)=>`<span class="${i>6?'r':''}"><i></i>${v}</span>`).join('');
 const LED=[['prot','PROT','#ff4b45'],['htr','HEATER','#ffc93c'],['ip','PLATE','#ffc93c'],['drv','DRIVE','#ffc93c'],['opr','OPR','#35e04e'],['stb','STB','#ffc93c'],['pow','POWER','#ff4b45']];
 $('leds').innerHTML=LED.map(([i,n,c])=>`<span id="l-${i}" style="--c:${c}"><i></i>${n}</span>`).join('');
+if(!Array.isArray(cfg.noant))cfg.noant=[];
+$('antck').innerHTML=Array.from({length:10},(_,i)=>`<label class="ck" for="an${i}"><input type="checkbox" id="an${i}" data-n="${i}"${cfg.noant.includes(i)?'':' checked'}><span>ANT ${i}</span></label>`).join('');
 $('ants').innerHTML=Array.from({length:10},(_,i)=>`<button class="cap" data-a="${i}">ANT<br>${i}</button>`).join('');
 $('bands').innerHTML=Object.keys(BANDS).reverse().map(b=>`<button class="cap" data-b="${b}" aria-label="${b} meter">${b}<br>M</button>`).join('');
 for(const s of ['ma','mb'])$(s).innerHTML=Object.entries(METRICS).map(([c,m])=>`<option value="${c}">${m[0]}</option>`).join('');
@@ -484,7 +487,7 @@ function render(){
   else if(a.note)m=a.note}
  if(demo&&!b)m='Demonstratie met een nagebootste versterker. '+(armed?armed.text:a.note||'');
  if($('msg').textContent!==m)$('msg').textContent=m;$('msg').className=b||armed?'bad':'';
- for(const e of $('ants').children){const i=+e.dataset.a;e.disabled=!open||a.warming||!!a.helloAt;e.classList.toggle('sel',open&&a.ant===i);e.title=a.antUsr?(a.antUsr[i]?'Eigen afstemming (USR)':'Standaardafstemming (DEF)'):''}
+ for(const e of $('ants').children){const i=+e.dataset.a;e.hidden=cfg.noant.includes(i)&&!(open&&a.ant===i);e.disabled=!open||a.warming||!!a.helloAt;e.classList.toggle('sel',open&&a.ant===i);e.title=a.antUsr?(a.antUsr[i]?'Eigen afstemming (USR)':'Standaardafstemming (DEF)'):''}
  $('open').disabled=open||want||demo;$('close').disabled=!open&&!want||demo;$('mstart').disabled=!open||!!a.meas;$('mstop').disabled=!open||!a.meas;
  $('segdn').disabled=!open||a.warming||!a.seg;$('segup').disabled=!open||a.warming||a.seg==null||a.seg>=SEGMAX;
  const segok=open&&!a.warming&&!a.helloAt&&a.seg!=null,band=a.range&&!a.silent&&bandOf(a.range);$('fgo').disabled=!segok;$('fseg').textContent=open&&!a.silent&&a.seg!=null?'Nu segment '+a.seg+folNow:'';
@@ -536,6 +539,7 @@ function disconnect(){want=false;clearTimeout(retry);const p=proc;if(!p){lost();
 // --- knoppen
 $('open').onclick=async()=>{if((await desktop.permissions.state('full-access'))==='denied'){await desktop.permissions.manage().catch(()=>{})}connect()};
 $('close').onclick=disconnect;
+$('antck').onchange=e=>{const i=+e.target.dataset.n;cfg.noant=cfg.noant.filter(x=>x!==i);if(!e.target.checked)cfg.noant.push(i);save();render()};
 $('ants').onclick=e=>{const b=e.target.closest('button');if(!b||!amp)return;if(amp.rf){amp.note='Niet van antenne wisselen tijdens het zenden.';return render()}amp.note='';amp.antenna(+b.dataset.a);render()};
 const goSeg=n=>{if(amp.rf){amp.note='Niet van segment wisselen tijdens het zenden.';return render()}amp.note='';amp.toSegment(n);render()},seg=n=>goSeg(amp.seg+n);
 // een band opent op het laatst gebruikte segment, de eerste keer op het begin van de band

@@ -5,6 +5,10 @@ Bedieningspaneel voor de ACOM 2000A, als zelfstandig Windows-programma (Windows 
 
 De bestanden zijn niet digitaal ondertekend. Windows kan daarom een SmartScreen-waarschuwing tonen.
 
+Nieuw in beta.7:
+- Antennes die je niet gebruikt van het paneel halen, bij Instellingen.
+- Buistemperatuur toont geen -272 °C meer zolang de versterker nog geen waarde geeft.
+
 Nieuw in beta.6:
 - Het segment vooraf kiezen volgens de TX-VFO van de radio, met de frequentie die een OmniRig-brug via MQTT stuurt. Aan te zetten bij MQTT en Home Assistant.
 
