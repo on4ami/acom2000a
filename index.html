@@ -56,6 +56,8 @@ header{display:flex;align-items:center;gap:12px;margin-bottom:12px}header h1{fle
 .cap.pw{background:radial-gradient(circle at 50% 25%,#e2403a,#b3221d 70%)}.cap.arm{outline:4px solid var(--amber)}
 #ants{display:grid;grid-template-columns:repeat(10,54px);justify-content:space-between;gap:10px 4px}
 @media(max-width:620px){#ants{grid-template-columns:repeat(5,54px)}}
+#ants{margin-bottom:16px}#bands{display:flex;flex-wrap:wrap;gap:10px 14px}
+#fform{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:12px 0 4px}#fform input{font:inherit;font-size:16px;width:110px;min-height:44px;background:#fff;color:#1b1412;color-scheme:light;border:0;border-radius:6px;padding:0 9px}#fseg{color:var(--soft)}
 .ctl{display:flex;flex-wrap:wrap;gap:16px 26px;margin-top:18px;align-items:flex-start}.ctl .row{display:flex;gap:9px}
 .ctl .m{flex:1 1 170px}select{width:100%;min-height:44px;font-size:16px;background:#fff;color:#1b1412;color-scheme:light;border:0;border-radius:6px;padding:0 9px}
 .right{margin-left:auto}
@@ -69,6 +71,8 @@ summary{cursor:pointer;padding:12px 0;font-weight:600;min-height:44px}
 pre{margin:0 0 12px;background:#1b1412;color:#d6f07a;padding:10px;height:220px;overflow:auto;font:13px/1.5 Consolas,monospace;border-radius:6px}
 </style>
 <section class="full"><h2>Antennes</h2><div id="ants"></div></section>
+<section class="full"><h2>Band en frequentie</h2><div id="bands"></div>
+<form id="fform"><label for="freq">Frequentie (kHz of MHz)</label><input id="freq" inputmode="decimal" autocomplete="off" placeholder="14050"><button class="flat" id="fgo">Kies segment</button><span id="fseg"></span></form></section>
 <section class="ctl">
 <div class="full"><h2>Verbinding</h2><div class="row"><button class="cap" id="open">OPEN</button><button class="cap" id="close" disabled>CLOSE</button></div></div>
 <div class="full"><h2>Meting</h2><div class="row"><button class="cap" id="mstart">START</button><button class="cap" id="mstop" disabled>STOP</button></div></div>
@@ -263,6 +267,14 @@ const METRICS={
  o:['Control Grid Current','IG1',1,x=>x/10,'mA',1],q:['Screen Current','IG2',1,x=>x,'mA',0],w:['Screen Voltage','UG2',1,x=>x*2,'V',0],
  j:['Filament Voltage','UF',1,x=>x/16,'V',1],m:['IF Front Tube','IF-FRONT',1,x=>x/16,'A',1],n:['IF Rear Tube','IF-REAR',1,x=>x/16,'A',1],
  r:['Mains Voltage','MAINS',1,x=>x*10/8,'V',0],x:['Temp Front Tube','T-FRONT',1,x=>(x-136)*2,'°C',0],y:['Temp Rear Tube','T-REAR',1,x=>(x-136)*2,'°C',0]};
+// Frequentiesegmenten: [eerste segment, ondergrens in kHz, breedte in kHz]. Nagemeten op een echte 2000A
+// op 160, 80, 15, 12 en 10 m. Er zijn er 250; het laatste loopt van 29800 tot 30000 kHz.
+const SEGS=[[0,1750,25],[16,2150,50],[73,5000,100],[173,15000,150],[219,21900,200],[222,22500,250],[238,26500,300]],SEGMAX=249;
+const segRange=n=>{if(!(n>=0&&n<=SEGMAX))return null;const [s,f,w]=SEGS.findLast(x=>x[0]<=n),a=f+(n-s)*w;return [a,Math.min(a+w,30000)]};
+const segOf=k=>{if(!(k>=1750&&k<30000))return null;const [s,f,w]=SEGS.findLast(x=>x[1]<=k);return s+Math.floor((k-f)/w)};
+const BANDS={160:[1800,2000],80:[3500,3800],40:[7000,7200],30:[10100,10150],20:[14000,14350],17:[18068,18168],15:[21000,21450],12:[24890,24990],10:[28000,29700]};
+// '14.050', '14,05' en '14050' zijn allemaal 14050 kHz
+const kHz=t=>{t=t.trim().replace(',','.');if(!/^\d+(\.\d+)?$/.test(t))return null;const v=+t;return v<100?Math.round(v*1e6)/1000:v};
 const enc=n=>String.fromCharCode(48+(n>>4&15),48+(n&15));
 const show=(c,v)=>v==null||!isFinite(v)?'----':v.toFixed(METRICS[c][5])+METRICS[c][4];
 class Amp{
@@ -311,7 +323,7 @@ class Amp{
    case'E':this.setFault(s);break;
    case'M':if(s==='MM'&&this.meas&&this.now()-this.stopAt>2000){this.busyUntil=this.now()+10000;this.vals={}}break;
    case'W':if(s[1]==='1'&&s.length>=6){const seg=this.byte(s,2),a=s.charCodeAt(4)-48;if(seg==null||a<0||a>9)break;
-     if(seg!==this.seg){this.seg=seg;this.range=null;this.antUsr=null}
+     if(seg!==this.seg){this.seg=seg;this.range=segRange(seg);this.antUsr=null}
      if(!this.antUsr)this.ask('G1'+enc(seg),'G1',1800);
      this.ant=a;this.usr=s[5]==='1';this.band=s.charCodeAt(6)-48||null;if(this.antUsr)this.antUsr[a]=this.usr;
      if(this.expect==='W'){this.expect=null;this.note=''}}break;
@@ -327,7 +339,7 @@ class Amp{
   const d=[];for(let i=4;i+1<s.length;i+=2)d.push(this.byte(s,i));
   if(d.length<51)return;
   const num=o=>d.slice(o,o+5).reduce((v,n)=>n>=0&&n<=9&&n!=null?v*10+n:NaN,0),a=num(0),b=num(5);
-  this.range=a>=1500&&b<=30100&&b>a&&b-a<=1000?[a,b]:false;
+  if(a>=1500&&b<=30100&&b>a&&b-a<=1000)this.range=[a,b];
   this.antUsr=Array.from({length:10},(_,i)=>d[14+4*i]===1)}
  // --- zenden: een bericht tegelijk, wachten op antwoord of time-out
  put(msg,until,ms,first,to){const it={msg,until,ms,to};if(first)this.q.unshift(it);else this.q.push(it);this.tick()}
@@ -370,11 +382,11 @@ class Amp{
 }
 // Nagebootste versterker, gebruikt voor de demonstratie en de tests.
 class Sim{
- constructor(out){Object.assign(this,{out,on:true,opr:false,seg:20,ant:1,m:null,t:0});this.id=setInterval(()=>this.step(),250)}
+ constructor(out){Object.assign(this,{out,on:true,opr:false,seg:46,ant:1,m:null,t:0});this.id=setInterval(()=>this.step(),250)}
  end(){clearInterval(this.id)}
  f(s,to=0x71){this.out([to,0x41,...[...s].map(c=>c.charCodeAt(0)),0])}
  w1(){this.f('W1'+enc(this.seg)+this.ant+(this.ant<4?1:0)+'2')}
- rng(){return [3500+(this.seg-20)*25,3525+(this.seg-20)*25]}
+ rng(){return segRange(this.seg)||[0,0]}
  leds(){this.f('U'+enc((this.on?0x20:0)|(this.tx?6:0)|(this.opr?1:0)),0xff)}
  step(){this.t++;if(!this.on)return;
   const tx=this.opr&&this.t%40>18;if(tx!==this.tx){this.tx=tx;this.leds();if(!tx)this.out([0x80,0xa0])}
@@ -411,6 +423,7 @@ $('ref').innerHTML=RF.map((v,i)=>`<span class="${i>6?'r':''}"><i></i>${v}</span>
 const LED=[['prot','PROT','#ff4b45'],['htr','HEATER','#ffc93c'],['ip','PLATE','#ffc93c'],['drv','DRIVE','#ffc93c'],['opr','OPR','#35e04e'],['stb','STB','#ffc93c'],['pow','POWER','#ff4b45']];
 $('leds').innerHTML=LED.map(([i,n,c])=>`<span id="l-${i}" style="--c:${c}"><i></i>${n}</span>`).join('');
 $('ants').innerHTML=Array.from({length:10},(_,i)=>`<button class="cap" data-a="${i}">ANT<br>${i}</button>`).join('');
+$('bands').innerHTML=Object.keys(BANDS).reverse().map(b=>`<button class="cap" data-b="${b}" aria-label="${b} meter">${b}<br>M</button>`).join('');
 for(const s of ['ma','mb'])$(s).innerHTML=Object.entries(METRICS).map(([c,m])=>`<option value="${c}">${m[0]}</option>`).join('');
 let found=[];
 const ports=()=>{const all=[...new Set([...Array.from({length:32},(_,i)=>'COM'+(i+1)),...found,cfg.port])];$('port').innerHTML=all.map(p=>`<option value="${esc(p)}">${esc(p)}${found.includes(p)?' (gevonden)':''}</option>`).join('');$('port').value=cfg.port};
@@ -463,10 +476,14 @@ function render(){
  if($('msg').textContent!==m)$('msg').textContent=m;$('msg').className=b||armed?'bad':'';
  for(const e of $('ants').children){const i=+e.dataset.a;e.disabled=!open||a.warming||!!a.helloAt;e.classList.toggle('sel',open&&a.ant===i);e.title=a.antUsr?(a.antUsr[i]?'Eigen afstemming (USR)':'Standaardafstemming (DEF)'):''}
  $('open').disabled=open||want||demo;$('close').disabled=!open&&!want||demo;$('mstart').disabled=!open||!!a.meas;$('mstop').disabled=!open||!a.meas;
- $('segdn').disabled=!open||a.warming||!a.seg;$('segup').disabled=!open||a.warming||a.seg==null||a.seg>=250;
+ $('segdn').disabled=!open||a.warming||!a.seg;$('segup').disabled=!open||a.warming||a.seg==null||a.seg>=SEGMAX;
+ const segok=open&&!a.warming&&!a.helloAt&&a.seg!=null,band=a.range&&!a.silent&&bandOf(a.range);$('fgo').disabled=!segok;$('fseg').textContent=open&&!a.silent&&a.seg!=null?'Nu segment '+a.seg:'';
+ if(open&&band&&cfg.bands?.[band]!==a.seg){cfg.bands={...cfg.bands,[band]:a.seg};save()}
+ for(const e of $('bands').children){e.disabled=!segok;e.classList.toggle('sel',!!open&&e.dataset.b===band)}
  $('opr').disabled=!open||a.warming||!!a.helloAt||a.power==='off'||a.power==='cool';$('pwr').disabled=!open||pulsing;
  $('opr').classList.toggle('arm',armed?.id==='opr');$('pwr').classList.toggle('arm',armed?.id==='pwr');
  const f=a.info;$('info').textContent=f?`Serienummer ${f.sn}, buis voor ${f.front}, buis achter ${f.rear}, firmware ${f.fw||'onbekend'}, dekking: ${{0:'amateurbanden',3:'onbeperkt'}[f.cover]||'24/28 MHz uitgeschakeld'}.`:'Nog niet ontvangen.';if(desktop?.version)$('info').textContent+=' Programmaversie: '+desktop.version+'.'}
+const bandOf=r=>Object.keys(BANDS).find(b=>r[0]<BANDS[b][1]&&r[1]>BANDS[b][0]);
 const change=()=>{if(!dirty){dirty=true;requestAnimationFrame(()=>{dirty=false;render()})}};
 // tweede druk nodig binnen 4 s
 const arm=(id,text,go)=>{if(armed?.id===id){clearTimeout(armed.t);armed=null;go()}else{clearTimeout(armed?.t);armed={id,text,t:setTimeout(()=>{armed=null;render()},4000)}}render()};
@@ -510,7 +527,10 @@ function disconnect(){want=false;clearTimeout(retry);const p=proc;if(!p){lost();
 $('open').onclick=async()=>{if((await desktop.permissions.state('full-access'))==='denied'){await desktop.permissions.manage().catch(()=>{})}connect()};
 $('close').onclick=disconnect;
 $('ants').onclick=e=>{const b=e.target.closest('button');if(!b||!amp)return;if(amp.rf){amp.note='Niet van antenne wisselen tijdens het zenden.';return render()}amp.note='';amp.antenna(+b.dataset.a);render()};
-const seg=n=>{if(amp.rf){amp.note='Niet van segment wisselen tijdens het zenden.';return render()}amp.note='';amp.toSegment(amp.seg+n)};
+const goSeg=n=>{if(amp.rf){amp.note='Niet van segment wisselen tijdens het zenden.';return render()}amp.note='';amp.toSegment(n);render()},seg=n=>goSeg(amp.seg+n);
+// een band opent op het laatst gebruikte segment, de eerste keer op het begin van de band
+$('bands').onclick=e=>{const b=e.target.closest('button')?.dataset.b;if(!b||!amp)return;const n=cfg.bands?.[b],r=segRange(n);goSeg(r&&bandOf(r)===b?n:segOf(BANDS[b][0]))};
+$('fform').onsubmit=e=>{e.preventDefault();if(!amp||$('fgo').disabled)return;const k=kHz($('freq').value),n=k>=1800?segOf(k):null;if(n==null){amp.note='Geef een frequentie tussen 1800 en 30000 kHz, bijvoorbeeld 14050 of 14.050.';return render()}goSeg(n)};
 $('segup').onclick=()=>seg(1);$('segdn').onclick=()=>seg(-1);
 $('opr').onclick=()=>{const go=()=>{amp.note='';amp.oper(amp.mode!=='opr')};if(!amp.rf)go();else if(amp.mode==='opr')arm('opr','Er is stuurvermogen. Druk nogmaals om toch naar standby te gaan.',go);else{amp.note='Stop eerst met zenden voor je naar OPERATE gaat.'}render()};
 $('pwr').onclick=()=>{

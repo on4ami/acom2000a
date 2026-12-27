@@ -82,6 +82,8 @@ De balken tonen het uitgaande vermogen in kW en het gereflecteerde vermogen in W
 |---|---|
 | **OPR/STB** | Wisselt tussen operate en standby |
 | **ANT 0 – 9** | Kiest een antenne en laat de versterker daarvoor afstemmen |
+| **160 M** tot **10 M** | Gaat naar het laatst gebruikte segment van die band. De eerste keer is dat het begin van de band |
+| **Frequentie** en **Kies segment** | Gaat naar het segment van die frequentie. `14050`, `14.050` en `14,05` zijn hetzelfde |
 | **SEG − / +** | Gaat naar het vorige of volgende frequentiesegment |
 | **ON/OFF** | Schakelt de versterker in of uit. Inschakelen: **één** druk. Uitschakelen: **twee** keer binnen 4 seconden |
 
