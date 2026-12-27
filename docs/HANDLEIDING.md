@@ -90,7 +90,9 @@ De balken tonen het uitgaande vermogen in kW en het gereflecteerde vermogen in W
 - Is er stuurvermogen en wil je naar standby, dan vraagt het programma een tweede druk.
 - Na het inschakelen stuurt het programma 150 seconden geen commando's, zoals ACOM vraagt. Alleen uitschakelen kan dan nog.
 
-Antwoordt de versterker niet, dan staat er `GEEN ANTWOORD`. Dat is normaal als hij uit staat. Het programma stuurt dan niets en luistert alleen, zodat het de versterker niet stoort bij het opstarten.
+Antwoordt de versterker niet, dan staat er `GEEN ANTWOORD`. Dat is normaal als hij uit staat. Het programma stuurt dan niets en luistert alleen, zodat het de versterker niet stoort bij het opstarten. Zodra de versterker weer iets laat horen, wacht het 150 seconden voor het zelf iets stuurt.
+
+Na **OPEN** luistert het programma eerst 10 seconden. Start het programma bij voorkeur vóór de versterker, of wacht tot die opgewarmd is.
 
 Het display wijzigt pas als de versterker de opdracht bevestigt.
 
@@ -227,7 +229,7 @@ Reageer alleen op `turn_on`. Uitschakelen doet het programma zelf via de COM-poo
 | De poort bestaat niet op deze pc | Controleer de adapter en kies een poort met **(gevonden)** |
 | De driver weigert de poort te openen | Trek de USB-adapter uit, wacht 10 seconden en steek hem terug in. Werkt dat niet, vernieuw dan de driver of probeer een andere adapter |
 | De versterker antwoordt niet | Normaal als hij uit staat. Staat hij aan, controleer dan de kabel (2-3, 3-2, 5-5) en de gekozen poort |
-| `MICROPROCESSOR CONFLICT` op de RCU | Zet de versterker 5 minuten uit en probeer opnieuw, zoals ACOM voorschrijft. Schakel daarna in zonder een tweede druk of puls. Controleer ook of de RS-232-kabel alleen 2-3, 3-2 en 5-5 verbindt als je geen RPON hebt |
+| `MICROPROCESSOR CONFLICT` op de RCU | Zet de versterker 5 minuten uit en probeer opnieuw, zoals ACOM voorschrijft. Schakel daarna in zonder een tweede druk of puls. Gebruik beta.4 of nieuwer, want oudere versies stuurden berichten tijdens het opstarten. Controleer ook of de RS-232-kabel alleen 2-3, 3-2 en 5-5 verbindt als je geen RPON hebt |
 | Geen bevestiging van de versterker ontvangen | Kijk op de RCU wat de versterker doet en probeer opnieuw |
 | De versterker meldt een fout | Kijk op de RCU onder HELP voor de betekenis van de code |
 | De versterker reageert niet op het inschakelen | Controleer de hoofdschakelaar en de adapter of het relais |

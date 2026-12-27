@@ -28,6 +28,7 @@
     fs: { mkdir: no, writeFile: no },
     os: { platform: async () => 'win32', homedir: async () => '' },
     permissions: { state: async () => 'granted', manage: no },
+    version: 'VERSION',
     app: { dock: { setIcon: no } },
     mqtt: {
       password: s => __mqttpass(s),

@@ -28,6 +28,9 @@ var shim string
 
 const title = "Acom 2000A Control"
 
+// version wordt bij het bouwen van een release ingevuld.
+var version = "ontwikkeling"
+
 var (
 	user32        = windows.NewLazySystemDLL("user32.dll")
 	setWindowPos  = user32.NewProc("SetWindowPos")
@@ -73,7 +76,7 @@ func message(text string) {
 
 func main() {
 	runtime.LockOSThread()
-	selftest := flag.String("selftest", "", "schrijf na 6 seconden de toestand naar dit bestand en stop")
+	selftest := flag.String("selftest", "", "schrijf na 18 seconden de toestand naar dit bestand en stop")
 	flag.Parse()
 
 	// Een tweede exemplaar zou dezelfde COM-poort willen: toon het eerste.
@@ -255,14 +258,14 @@ func main() {
 		w.Terminate()
 	})
 	if *selftest != "" {
-		time.AfterFunc(6*time.Second, func() {
+		time.AfterFunc(18*time.Second, func() {
 			w.Dispatch(func() {
 				w.Eval(`__report(JSON.stringify({lcd:document.getElementById('lcd').getAttribute('aria-label'),msg:document.getElementById('msg').textContent,intro:document.getElementById('intro').hidden,win:JSON.parse(localStorage.getItem("")||"{}").win}))`)
 			})
 		})
 		time.AfterFunc(40*time.Second, func() { os.Exit(2) })
 	}
-	w.Init(strings.Replace(shim, "SETTINGS", settings, 1))
+	w.Init(strings.NewReplacer("SETTINGS", settings, "VERSION", version).Replace(shim))
 	w.SetHtml(page)
 	w.Run()
 	if tele != nil {
